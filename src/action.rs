@@ -29,6 +29,9 @@ pub enum Action {
     SubmitCommandInput(String),
     SubmitSearch(String),
     UpdateInputBuffer(String),
+    PaletteNext,
+    PalettePrev,
+    PaletteComplete,
     ToggleHelp,
     SwitchNamespace(String),
 

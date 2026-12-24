@@ -21,7 +21,7 @@ The generator is a `macro_rules!` macro named `kind!` that expands into:
 - An operation list (`OperationSpec`) and effect mapping (`OperationEffectSpec`).
 
 The macro is designed to be declarative but still allow calling existing functions for
-row rendering, list widths, and effect mapping.
+row rendering and effect mapping.
 
 ## Example Declaration
 
@@ -31,18 +31,14 @@ kind! {
   label: "Workflows",
 
   collection {
-    header: [" Status", "Workflow ID", "Type", "Started", "Task Queue"],
-    widths: workflow_widths,
+    columns: WORKFLOW_COLUMNS,
     rows: workflow_rows,
-    loading_label: " Loading workflows...",
-    empty_label: " No workflows loaded",
-    is_loading: workflow_is_loading,
     table_state: workflow_table_state,
   }
 
   detail {
     render: workflow_detail::render,
-    tabs: ["Summary", "Input/Output", "History", "Pending Activities", "Task Queue"],
+    tabs: ["Summary", "Input/Output", "History", "Pending", "Task queue"],
   }
 
   operations [
@@ -73,10 +69,8 @@ static WORKFLOW_SPEC: KindSpec = KindSpec {
 
 ## Input Types and Contracts
 
-- `header`: `&'static [&'static str]`
-- `widths`: `fn() -> Vec<Constraint>`
-- `rows`: `fn(&App) -> Option<Vec<Row<'static>>>`
-- `is_loading`: `fn(&App) -> bool`
+- `columns`: `&'static [Column]` (label, width, and the list width below which it hides)
+- `rows`: `fn(&App) -> Option<Vec<Vec<Line<'static>>>>` (one cell per column; `None` while loading)
 - `table_state`: `fn(&mut App) -> &mut TableState`
 - `detail.render`: `fn(&App, &mut Frame, Rect)`
 - `detail.tabs`: `&'static [&'static str]`
@@ -114,12 +108,8 @@ macro_rules! kind {
         label: $label:expr,
 
         collection {
-            header: [$($header:expr),+ $(,)?],
-            widths: $widths:path,
+            columns: $columns:path,
             rows: $rows:path,
-            loading_label: $loading_label:expr,
-            empty_label: $empty_label:expr,
-            is_loading: $is_loading:path,
             table_state: $table_state:path,
         }
 
@@ -143,12 +133,8 @@ macro_rules! kind {
         const DETAIL_TABS: &[&str] = &[$($tabs),*];
 
         static COLLECTION_SPEC: $crate::kinds::CollectionSpec = $crate::kinds::CollectionSpec {
-            header: &[$($header),+],
-            widths: $widths,
+            columns: $columns,
             rows: $rows,
-            loading_label: $loading_label,
-            empty_label: $empty_label,
-            is_loading: $is_loading,
             table_state: $table_state,
         };
 

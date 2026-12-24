@@ -1,0 +1,238 @@
+use chrono::{Duration, Utc};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::backend::TestBackend;
+use ratatui::Terminal;
+use serde_json::json;
+
+use crate::action::Action;
+use crate::app::{App, ConfirmAction, Effect, OperationConfirm, OperationTarget};
+use crate::app::{InputMode, LoadState, Overlay, View};
+use crate::domain::*;
+use crate::event::key_to_action;
+use crate::kinds::{registry, KindId, OperationId};
+
+fn workflow(id: &str, status: WorkflowStatus) -> WorkflowSummary {
+    WorkflowSummary {
+        workflow_id: id.to_string(),
+        run_id: "0198c0de-run".to_string(),
+        workflow_type: "ProcessPayment".to_string(),
+        status,
+        start_time: Utc::now() - Duration::minutes(5),
+        close_time: None,
+        task_queue: "payments".to_string(),
+    }
+}
+
+fn detail(id: &str) -> WorkflowDetail {
+    WorkflowDetail {
+        summary: workflow(id, WorkflowStatus::Failed),
+        input: Some(json!({"customer": "日本語", "amount": 12900, "nested": [1, null]})),
+        output: None,
+        failure: Some(FailureInfo {
+            message: "card declined".to_string(),
+            failure_type: "GoSDK".to_string(),
+            stack_trace: Some("main.Pay\n\tpay.go:12".to_string()),
+            cause: None,
+        }),
+        history_length: 1,
+        memo: Default::default(),
+        search_attributes: Default::default(),
+        pending_activities: vec![PendingActivity {
+            activity_id: "7".to_string(),
+            activity_type: "ChargeCard".to_string(),
+            state: PendingActivityState::Started,
+            attempt: 3,
+            scheduled_time: None,
+            last_started_time: None,
+            last_heartbeat_time: None,
+            last_failure_message: Some("gateway timeout".to_string()),
+        }],
+    }
+}
+
+fn app() -> App {
+    let mut app = App::new("default".to_string());
+    app.activities_supported = true;
+    let long_id = "order-".repeat(20);
+    app.update(Action::WorkflowsLoaded(
+        vec![
+            workflow("payment-1", WorkflowStatus::Running),
+            workflow(&long_id, WorkflowStatus::TimedOut),
+        ],
+        vec![],
+    ));
+    app.selected_workflow = Some(detail(&long_id));
+    app.workflow_history = LoadState::Loaded(
+        (1..=30)
+            .map(|event_id| HistoryEvent {
+                event_id,
+                event_type: "ActivityTaskScheduled".to_string(),
+                timestamp: Utc::now(),
+                details: json!({"input": {"a": "b"}, "note": "x".repeat(300)}),
+            })
+            .collect(),
+    );
+    app
+}
+
+fn draw(app: &mut App, width: u16, height: u16) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| super::render(app, frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    buffer
+        .content
+        .chunks(width as usize)
+        .map(|row| row.iter().map(|c| c.symbol()).collect::<String>() + "\n")
+        .collect()
+}
+
+fn press(app: &mut App, code: KeyCode) -> Vec<Effect> {
+    let key = KeyEvent::new(code, KeyModifiers::NONE);
+    key_to_action(
+        key,
+        &app.view,
+        &app.input_mode,
+        &app.overlay,
+        &app.input_buffer,
+    )
+    .map(|action| app.update(action))
+    .unwrap_or_default()
+}
+
+/// Every view and overlay has to survive any terminal size, including absurd ones.
+#[test]
+fn renders_at_any_size() {
+    let confirm = Overlay::Confirm(ConfirmAction::Operation(OperationConfirm {
+        kind: KindId::WorkflowExecution,
+        op: OperationId::TerminateWorkflow,
+        target: OperationTarget::Workflow {
+            workflow_id: "payment-1".to_string(),
+            run_id: Some("run".to_string()),
+        },
+    }));
+    let mut app = app();
+    app.update(Action::Error("deadline exceeded ".repeat(30)));
+
+    for width in (1..=160).step_by(9) {
+        for height in [1, 2, 3, 5, 8, 13, 24, 50] {
+            for spec in registry() {
+                app.overlay = Overlay::None;
+                app.view = View::Collection(spec.id);
+                draw(&mut app, width, height);
+                app.view = View::Detail(spec.id);
+                for tab in 0..5 {
+                    app.workflow_detail_tab = tab;
+                    app.activity_detail_tab = tab;
+                    draw(&mut app, width, height);
+                }
+                for overlay in [Overlay::Help, Overlay::NamespaceSelector, confirm.clone()] {
+                    app.overlay = overlay;
+                    draw(&mut app, width, height);
+                }
+                app.overlay = Overlay::None;
+                for mode in [InputMode::Command, InputMode::Search] {
+                    app.input_mode = mode;
+                    draw(&mut app, width, height);
+                }
+                app.input_mode = InputMode::Normal;
+            }
+        }
+    }
+}
+
+#[test]
+fn list_drops_columns_and_truncates_when_narrow() {
+    let mut app = app();
+    let wide = draw(&mut app, 140, 20);
+    assert!(wide.contains("Task queue") && wide.contains("Duration"));
+    let narrow = draw(&mut app, 50, 20);
+    assert!(narrow.contains("Workflow ID") && !narrow.contains("Task queue"));
+    assert!(narrow.contains('…'));
+}
+
+#[test]
+fn empty_list_says_whether_a_filter_is_the_cause() {
+    let mut app = App::new("default".to_string());
+    app.update(Action::WorkflowsLoaded(vec![], vec![]));
+    assert!(draw(&mut app, 100, 20).contains("No workflows in default"));
+    app.search_queries
+        .insert(KindId::WorkflowExecution, "x = 1".to_string());
+    assert!(draw(&mut app, 100, 20).contains("No workflows match this filter"));
+}
+
+#[test]
+fn detail_scroll_stops_at_the_last_line() {
+    let mut app = app();
+    app.view = View::Detail(KindId::WorkflowExecution);
+    app.workflow_detail_tab = 2;
+    draw(&mut app, 100, 20);
+
+    press(&mut app, KeyCode::Char('G'));
+    let bottom = app.detail_scroll;
+    assert!(bottom > 0);
+    assert!(draw(&mut app, 100, 20).contains("xxx"));
+
+    press(&mut app, KeyCode::Char('j'));
+    assert_eq!(app.detail_scroll, bottom);
+    press(&mut app, KeyCode::Char('k'));
+    assert_eq!(app.detail_scroll, bottom - 1);
+}
+
+#[test]
+fn g_chord_always_returns_to_normal_mode() {
+    for view in [
+        View::Collection(KindId::WorkflowExecution),
+        View::Detail(KindId::WorkflowExecution),
+    ] {
+        for second in ['g', 'x'] {
+            let mut app = app();
+            app.view = view.clone();
+            press(&mut app, KeyCode::Char('g'));
+            assert_eq!(app.input_mode, InputMode::PendingG);
+            press(&mut app, KeyCode::Char(second));
+            assert_eq!(app.input_mode, InputMode::Normal);
+            assert_eq!(app.view, view);
+        }
+    }
+}
+
+#[test]
+fn palette_runs_the_highlighted_command() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char(':'));
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.view, View::Collection(KindId::Schedule));
+
+    // Commands that need arguments wait for them
+    press(&mut app, KeyCode::Char(':'));
+    for c in "sig".chars() {
+        press(&mut app, KeyCode::Char(c));
+    }
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.input_mode, InputMode::Command);
+    assert_eq!(app.input_buffer, "signal ");
+}
+
+#[test]
+fn number_keys_switch_views() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('2'));
+    assert_eq!(app.view, View::Collection(KindId::Schedule));
+    press(&mut app, KeyCode::Char('3'));
+    assert_eq!(app.view, View::Collection(KindId::ActivityExecution));
+    app.activities_supported = false;
+    press(&mut app, KeyCode::Char('1'));
+    press(&mut app, KeyCode::Char('3'));
+    assert_eq!(app.view, View::Collection(KindId::WorkflowExecution));
+}
+
+#[test]
+fn opening_a_workflow_forgets_the_previous_one() {
+    let mut app = app();
+    press(&mut app, KeyCode::Enter);
+    let mut next = detail("payment-1");
+    next.input = None;
+    app.update(Action::WorkflowDetailLoaded(Box::new(next)));
+    assert!(app.selected_workflow.unwrap().input.is_none());
+}

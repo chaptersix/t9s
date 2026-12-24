@@ -1,3 +1,10 @@
+use ratatui::layout::Constraint;
+use ratatui::text::{Line, Span};
+
+use crate::domain::{ActivityExecutionStatus, ScheduleState, WorkflowStatus};
+use crate::theme;
+use crate::widgets::ui;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KindId {
     WorkflowExecution,
@@ -26,13 +33,18 @@ pub struct KindSpec {
 
 #[derive(Debug, Clone, Copy)]
 pub struct CollectionSpec {
-    pub header: &'static [&'static str],
-    pub widths: fn() -> Vec<ratatui::layout::Constraint>,
-    pub rows: fn(&crate::app::App) -> Option<Vec<ratatui::widgets::Row<'static>>>,
-    pub is_loading: fn(&crate::app::App) -> bool,
-    pub loading_label: &'static str,
-    pub empty_label: &'static str,
+    pub columns: &'static [Column],
+    /// One cell per entry in `columns`, or `None` until the data has loaded.
+    pub rows: fn(&crate::app::App) -> Option<Vec<Vec<Line<'static>>>>,
     pub table_state: fn(&mut crate::app::App) -> &mut ratatui::widgets::TableState,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Column {
+    pub label: &'static str,
+    pub width: Constraint,
+    /// Hide the column when the list is narrower than this.
+    pub min_width: u16,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -205,11 +217,11 @@ static WORKFLOW_DETAIL_TABS: &[&str] = &[
     "Summary",
     "Input/Output",
     "History",
-    "Pending Activities",
-    "Task Queue",
+    "Pending",
+    "Task queue",
 ];
 
-static ACTIVITY_DETAIL_TABS: &[&str] = &["Summary", "Input/Output", "Task Queue"];
+static ACTIVITY_DETAIL_TABS: &[&str] = &["Summary", "Input/Output", "Task queue"];
 
 static OPERATION_EFFECTS: &[OperationEffectSpec] = &[
     OperationEffectSpec {
@@ -266,152 +278,99 @@ static ACTIVITY_DETAIL: DetailSpec = DetailSpec {
     render: crate::widgets::activity_execution_detail::render,
 };
 
+const fn column(label: &'static str, width: Constraint, min_width: u16) -> Column {
+    Column {
+        label,
+        width,
+        min_width,
+    }
+}
+
 static WORKFLOW_COLLECTION: CollectionSpec = CollectionSpec {
-    header: &[" Status", "Workflow ID", "Type", "Started", "Task Queue"],
-    widths: workflow_widths,
+    columns: &[
+        column("Status", Constraint::Length(12), 0),
+        column("Workflow ID", Constraint::Fill(4), 0),
+        column("Type", Constraint::Fill(3), 56),
+        column("Task queue", Constraint::Fill(2), 92),
+        column("Started", Constraint::Length(9), 40),
+        column("Duration", Constraint::Length(9), 76),
+    ],
     rows: workflow_rows,
-    is_loading: workflow_is_loading,
-    loading_label: " Loading workflows...",
-    empty_label: " No workflows loaded",
     table_state: workflow_table_state,
 };
 
 static SCHEDULE_COLLECTION: CollectionSpec = CollectionSpec {
-    header: &[
-        " State",
-        "Schedule ID",
-        "Workflow Type",
-        "Next Run",
-        "Actions",
+    columns: &[
+        column("Status", Constraint::Length(9), 0),
+        column("Schedule ID", Constraint::Fill(4), 0),
+        column("Workflow type", Constraint::Fill(3), 56),
+        column("Next run", Constraint::Length(9), 40),
+        column("Recent runs", Constraint::Length(11), 76),
     ],
-    widths: schedule_widths,
     rows: schedule_rows,
-    is_loading: schedule_is_loading,
-    loading_label: " Loading schedules...",
-    empty_label: " No schedules loaded",
     table_state: schedule_table_state,
 };
 
 static ACTIVITY_COLLECTION: CollectionSpec = CollectionSpec {
-    header: &[
-        " Status",
-        "Activity ID",
-        "Type",
-        "Scheduled",
-        "Close Time",
-        "Task Queue",
+    columns: &[
+        column("Status", Constraint::Length(12), 0),
+        column("Activity ID", Constraint::Fill(4), 0),
+        column("Type", Constraint::Fill(3), 56),
+        column("Task queue", Constraint::Fill(2), 92),
+        column("Scheduled", Constraint::Length(9), 40),
+        column("Closed", Constraint::Length(9), 76),
     ],
-    widths: activity_widths,
     rows: activity_rows,
-    is_loading: activity_is_loading,
-    loading_label: " Loading activities...",
-    empty_label: " No activities loaded",
     table_state: activity_table_state,
 };
 
-fn workflow_rows(app: &crate::app::App) -> Option<Vec<ratatui::widgets::Row<'static>>> {
-    let workflows = app.workflows.data()?;
-    Some(
-        workflows
-            .iter()
-            .map(|wf| {
-                let status_style = workflow_status_color(&wf.status);
-                ratatui::widgets::Row::new(vec![
-                    ratatui::widgets::Cell::from(format!(
-                        " {} {}",
-                        wf.status.symbol(),
-                        wf.status.as_str()
-                    ))
-                    .style(status_style),
-                    ratatui::widgets::Cell::from(wf.workflow_id.clone()),
-                    ratatui::widgets::Cell::from(wf.workflow_type.clone()),
-                    ratatui::widgets::Cell::from(format_time(&wf.start_time)),
-                    ratatui::widgets::Cell::from(wf.task_queue.clone()),
-                ])
-            })
-            .collect(),
-    )
+fn workflow_rows(app: &crate::app::App) -> Option<Vec<Vec<Line<'static>>>> {
+    let rows = app.workflows.data()?.iter().map(|wf| {
+        vec![
+            Line::from(workflow_status(&wf.status)),
+            Line::from(ui::text(&wf.workflow_id)),
+            Line::from(ui::dim(&wf.workflow_type)),
+            Line::from(ui::muted(&wf.task_queue)),
+            Line::from(ui::muted(ui::relative(wf.start_time))),
+            Line::from(ui::muted(ui::duration(
+                wf.close_time.unwrap_or_else(chrono::Utc::now) - wf.start_time,
+            ))),
+        ]
+    });
+    Some(rows.collect())
 }
 
-fn schedule_rows(app: &crate::app::App) -> Option<Vec<ratatui::widgets::Row<'static>>> {
-    let schedules = app.schedules.data()?;
-    Some(
-        schedules
-            .iter()
-            .map(|sch| {
-                let state_style = match sch.state {
-                    crate::domain::ScheduleState::Active => {
-                        ratatui::style::Style::default().fg(crate::theme::GREEN)
-                    }
-                    crate::domain::ScheduleState::Paused => {
-                        ratatui::style::Style::default().fg(crate::theme::YELLOW)
-                    }
-                };
-                ratatui::widgets::Row::new(vec![
-                    ratatui::widgets::Cell::from(format!(" {}", sch.state.as_str()))
-                        .style(state_style),
-                    ratatui::widgets::Cell::from(sch.schedule_id.clone()),
-                    ratatui::widgets::Cell::from(sch.workflow_type.clone()),
-                    ratatui::widgets::Cell::from(
-                        sch.next_run
-                            .map(|t| {
-                                let local = t.with_timezone(&chrono::Local);
-                                local.format("%Y-%m-%d %H:%M:%S").to_string()
-                            })
-                            .unwrap_or_else(|| "-".to_string()),
-                    ),
-                    ratatui::widgets::Cell::from(sch.recent_action_count.to_string()),
-                ])
-            })
-            .collect(),
-    )
+fn schedule_rows(app: &crate::app::App) -> Option<Vec<Vec<Line<'static>>>> {
+    let rows = app.schedules.data()?.iter().map(|sch| {
+        vec![
+            Line::from(schedule_status(&sch.state)),
+            Line::from(ui::text(&sch.schedule_id)),
+            Line::from(ui::dim(&sch.workflow_type)),
+            time_cell(sch.next_run),
+            Line::from(ui::muted(sch.recent_action_count.to_string())),
+        ]
+    });
+    Some(rows.collect())
 }
 
-fn activity_rows(app: &crate::app::App) -> Option<Vec<ratatui::widgets::Row<'static>>> {
-    let activities = app.activity_executions.data()?;
-    Some(
-        activities
-            .iter()
-            .map(|act| {
-                let status_style = activity_status_color(&act.status);
-                ratatui::widgets::Row::new(vec![
-                    ratatui::widgets::Cell::from(format!(
-                        " {} {}",
-                        act.status.symbol(),
-                        act.status.as_str()
-                    ))
-                    .style(status_style),
-                    ratatui::widgets::Cell::from(act.activity_id.clone()),
-                    ratatui::widgets::Cell::from(act.activity_type.clone()),
-                    ratatui::widgets::Cell::from(
-                        act.schedule_time
-                            .as_ref()
-                            .map(format_time)
-                            .unwrap_or_else(|| "-".to_string()),
-                    ),
-                    ratatui::widgets::Cell::from(
-                        act.close_time
-                            .as_ref()
-                            .map(format_time)
-                            .unwrap_or_else(|| "-".to_string()),
-                    ),
-                    ratatui::widgets::Cell::from(act.task_queue.clone()),
-                ])
-            })
-            .collect(),
-    )
+fn activity_rows(app: &crate::app::App) -> Option<Vec<Vec<Line<'static>>>> {
+    let rows = app.activity_executions.data()?.iter().map(|act| {
+        vec![
+            Line::from(activity_status(&act.status)),
+            Line::from(ui::text(&act.activity_id)),
+            Line::from(ui::dim(&act.activity_type)),
+            Line::from(ui::muted(&act.task_queue)),
+            time_cell(act.schedule_time),
+            time_cell(act.close_time),
+        ]
+    });
+    Some(rows.collect())
 }
 
-fn workflow_is_loading(app: &crate::app::App) -> bool {
-    app.workflows.is_loading()
-}
-
-fn schedule_is_loading(app: &crate::app::App) -> bool {
-    app.schedules.is_loading()
-}
-
-fn activity_is_loading(app: &crate::app::App) -> bool {
-    app.activity_executions.is_loading()
+fn time_cell(time: Option<chrono::DateTime<chrono::Utc>>) -> Line<'static> {
+    Line::from(ui::muted(
+        time.map(ui::relative).unwrap_or_else(|| "–".to_string()),
+    ))
 }
 
 fn workflow_table_state(app: &mut crate::app::App) -> &mut ratatui::widgets::TableState {
@@ -426,89 +385,38 @@ fn activity_table_state(app: &mut crate::app::App) -> &mut ratatui::widgets::Tab
     &mut app.activity_execution_table_state
 }
 
-fn workflow_widths() -> Vec<ratatui::layout::Constraint> {
-    vec![
-        ratatui::layout::Constraint::Length(18),
-        ratatui::layout::Constraint::Percentage(30),
-        ratatui::layout::Constraint::Percentage(20),
-        ratatui::layout::Constraint::Length(20),
-        ratatui::layout::Constraint::Percentage(20),
-    ]
+// Status colours follow the Temporal Web UI: blue is in flight, green is done.
+
+pub fn workflow_status(status: &WorkflowStatus) -> Vec<Span<'static>> {
+    let (label, color) = match status {
+        WorkflowStatus::Running => ("Running", theme::BLUE),
+        WorkflowStatus::Completed => ("Completed", theme::GREEN),
+        WorkflowStatus::Failed => ("Failed", theme::RED),
+        WorkflowStatus::Canceled => ("Canceled", theme::YELLOW),
+        WorkflowStatus::Terminated => ("Terminated", theme::YELLOW),
+        WorkflowStatus::TimedOut => ("Timed out", theme::ORANGE),
+        WorkflowStatus::ContinuedAsNew => ("Continued", theme::VIOLET),
+    };
+    ui::status(status.symbol(), label, color)
 }
 
-fn schedule_widths() -> Vec<ratatui::layout::Constraint> {
-    vec![
-        ratatui::layout::Constraint::Length(12),
-        ratatui::layout::Constraint::Percentage(30),
-        ratatui::layout::Constraint::Percentage(25),
-        ratatui::layout::Constraint::Length(20),
-        ratatui::layout::Constraint::Length(10),
-    ]
+pub fn activity_status(status: &ActivityExecutionStatus) -> Vec<Span<'static>> {
+    let (label, color) = match status {
+        ActivityExecutionStatus::Running => ("Running", theme::BLUE),
+        ActivityExecutionStatus::Completed => ("Completed", theme::GREEN),
+        ActivityExecutionStatus::Failed => ("Failed", theme::RED),
+        ActivityExecutionStatus::Canceled => ("Canceled", theme::YELLOW),
+        ActivityExecutionStatus::Terminated => ("Terminated", theme::YELLOW),
+        ActivityExecutionStatus::TimedOut => ("Timed out", theme::ORANGE),
+    };
+    ui::status(status.symbol(), label, color)
 }
 
-fn activity_widths() -> Vec<ratatui::layout::Constraint> {
-    vec![
-        ratatui::layout::Constraint::Length(16),
-        ratatui::layout::Constraint::Percentage(28),
-        ratatui::layout::Constraint::Percentage(20),
-        ratatui::layout::Constraint::Length(20),
-        ratatui::layout::Constraint::Length(20),
-        ratatui::layout::Constraint::Percentage(24),
-    ]
-}
-
-fn workflow_status_color(status: &crate::domain::WorkflowStatus) -> ratatui::style::Style {
-    match status {
-        crate::domain::WorkflowStatus::Running => {
-            ratatui::style::Style::default().fg(crate::theme::GREEN)
-        }
-        crate::domain::WorkflowStatus::Completed => {
-            ratatui::style::Style::default().fg(crate::theme::BLUE)
-        }
-        crate::domain::WorkflowStatus::Failed => {
-            ratatui::style::Style::default().fg(crate::theme::RED)
-        }
-        crate::domain::WorkflowStatus::Canceled => {
-            ratatui::style::Style::default().fg(crate::theme::YELLOW)
-        }
-        crate::domain::WorkflowStatus::Terminated => {
-            ratatui::style::Style::default().fg(crate::theme::MAGENTA)
-        }
-        crate::domain::WorkflowStatus::TimedOut => {
-            ratatui::style::Style::default().fg(crate::theme::RED)
-        }
-        crate::domain::WorkflowStatus::ContinuedAsNew => {
-            ratatui::style::Style::default().fg(crate::theme::CYAN)
-        }
+pub fn schedule_status(state: &ScheduleState) -> Vec<Span<'static>> {
+    match state {
+        ScheduleState::Active => ui::status("●", "Active", theme::GREEN),
+        ScheduleState::Paused => ui::status("○", "Paused", theme::YELLOW),
     }
-}
-
-fn activity_status_color(status: &crate::domain::ActivityExecutionStatus) -> ratatui::style::Style {
-    match status {
-        crate::domain::ActivityExecutionStatus::Running => {
-            ratatui::style::Style::default().fg(crate::theme::GREEN)
-        }
-        crate::domain::ActivityExecutionStatus::Completed => {
-            ratatui::style::Style::default().fg(crate::theme::BLUE)
-        }
-        crate::domain::ActivityExecutionStatus::Failed => {
-            ratatui::style::Style::default().fg(crate::theme::RED)
-        }
-        crate::domain::ActivityExecutionStatus::Canceled => {
-            ratatui::style::Style::default().fg(crate::theme::YELLOW)
-        }
-        crate::domain::ActivityExecutionStatus::Terminated => {
-            ratatui::style::Style::default().fg(crate::theme::MAGENTA)
-        }
-        crate::domain::ActivityExecutionStatus::TimedOut => {
-            ratatui::style::Style::default().fg(crate::theme::RED)
-        }
-    }
-}
-
-fn format_time(dt: &chrono::DateTime<chrono::Utc>) -> String {
-    let local = dt.with_timezone(&chrono::Local);
-    local.format("%Y-%m-%d %H:%M:%S").to_string()
 }
 
 fn workflow_cancel_effects(

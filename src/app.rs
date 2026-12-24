@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -5,6 +6,7 @@ use ratatui::widgets::TableState;
 
 use crate::action::{Action, ViewType};
 use crate::domain::*;
+use crate::input::commands::palette_matches;
 use crate::kinds::{detail_tab_count, operation_effect_spec, operation_spec, KindId, OperationId};
 use crate::nav::{
     parse_deep_link, ActivitiesRoute, Location, RouteSegment, SchedulesRoute, UriError,
@@ -178,9 +180,12 @@ pub struct App {
 
     // Detail scroll
     pub detail_scroll: u16,
+    /// Furthest useful scroll offset, recorded by the last render.
+    pub detail_max_scroll: Cell<u16>,
 
     // Input
     pub input_buffer: String,
+    pub palette_index: usize,
     pub search_queries: HashMap<KindId, String>,
 
     // Polling
@@ -237,8 +242,10 @@ impl App {
 
             namespace_selector_state: TableState::default(),
             detail_scroll: 0,
+            detail_max_scroll: Cell::new(0),
 
             input_buffer: String::new(),
+            palette_index: 0,
             search_queries: HashMap::new(),
 
             loading_more: false,
@@ -270,7 +277,7 @@ impl App {
             // Navigation
             Action::NavigateUp => {
                 if self.is_detail_view() {
-                    self.detail_scroll = self.detail_scroll.saturating_sub(1);
+                    self.scroll_detail(-1);
                 } else {
                     self.navigate_up();
                 }
@@ -278,13 +285,14 @@ impl App {
             }
             Action::NavigateDown => {
                 if self.is_detail_view() {
-                    self.detail_scroll = self.detail_scroll.saturating_add(1);
+                    self.scroll_detail(1);
                 } else {
                     self.navigate_down();
                 }
                 self.maybe_load_more()
             }
             Action::NavigateTop => {
+                self.input_mode = InputMode::Normal;
                 if self.is_detail_view() {
                     self.detail_scroll = 0;
                 } else {
@@ -294,7 +302,7 @@ impl App {
             }
             Action::NavigateBottom => {
                 if self.is_detail_view() {
-                    self.detail_scroll = u16::MAX;
+                    self.detail_scroll = self.detail_max_scroll.get();
                 } else {
                     self.navigate_bottom();
                 }
@@ -302,8 +310,7 @@ impl App {
             }
             Action::PageUp => {
                 if self.is_detail_view() {
-                    self.detail_scroll =
-                        self.detail_scroll.saturating_sub(self.page_height() as u16);
+                    self.scroll_detail(-(self.page_height() as i32));
                 } else {
                     for _ in 0..self.page_height() {
                         self.navigate_up();
@@ -313,8 +320,7 @@ impl App {
             }
             Action::PageDown => {
                 if self.is_detail_view() {
-                    self.detail_scroll =
-                        self.detail_scroll.saturating_add(self.page_height() as u16);
+                    self.scroll_detail(self.page_height() as i32);
                 } else {
                     for _ in 0..self.page_height() {
                         self.navigate_down();
@@ -375,6 +381,7 @@ impl App {
             Action::OpenCommandInput => {
                 self.input_mode = InputMode::Command;
                 self.input_buffer.clear();
+                self.palette_index = 0;
                 vec![]
             }
             Action::OpenSearch => {
@@ -391,7 +398,33 @@ impl App {
                 }
                 vec![]
             }
+            Action::PaletteNext => {
+                let last = palette_matches(&self.input_buffer).len().saturating_sub(1);
+                self.palette_index = (self.palette_index + 1).min(last);
+                vec![]
+            }
+            Action::PalettePrev => {
+                self.palette_index = self.palette_index.saturating_sub(1);
+                vec![]
+            }
+            Action::PaletteComplete => {
+                if let Some(cmd) = palette_matches(&self.input_buffer).get(self.palette_index) {
+                    self.input_buffer = format!("{} ", cmd.name);
+                    self.palette_index = 0;
+                }
+                vec![]
+            }
             Action::SubmitCommandInput(cmd) => {
+                // Run the highlighted entry, or start its arguments if it needs some
+                let cmd = match palette_matches(&cmd).get(self.palette_index) {
+                    Some(def) if def.usage.is_some() => {
+                        self.input_buffer = format!("{} ", def.name);
+                        self.palette_index = 0;
+                        return vec![];
+                    }
+                    Some(def) => def.name.to_string(),
+                    None => cmd,
+                };
                 self.input_mode = InputMode::Normal;
                 let effects = self.execute_command(&cmd);
                 self.input_buffer.clear();
@@ -399,6 +432,7 @@ impl App {
             }
             Action::UpdateInputBuffer(buf) => {
                 self.input_buffer = buf;
+                self.palette_index = 0;
                 vec![]
             }
             Action::SubmitSearch(query) => {
@@ -754,6 +788,8 @@ impl App {
                     if let Some(idx) = self.workflow_table_state.selected() {
                         if let Some(wf) = workflows.get(idx) {
                             self.view = View::Detail(KindId::WorkflowExecution);
+                            // Otherwise the previous workflow's payloads carry over
+                            self.selected_workflow = None;
                             self.workflow_detail_tab = 0;
                             self.workflow_history = LoadState::Loading;
                             self.task_queue_detail = LoadState::NotLoaded;
@@ -1088,7 +1124,6 @@ impl App {
     }
 
     fn navigate_top(&mut self) {
-        self.input_mode = InputMode::Normal;
         match self.view {
             View::Collection(KindId::WorkflowExecution) => {
                 self.workflow_table_state.select_first();
@@ -1116,6 +1151,12 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    fn scroll_detail(&mut self, delta: i32) {
+        let max = self.detail_max_scroll.get();
+        let current = self.detail_scroll.min(max) as i32;
+        self.detail_scroll = (current + delta).clamp(0, max as i32) as u16;
     }
 
     fn is_detail_view(&self) -> bool {
@@ -1328,43 +1369,43 @@ impl App {
                     return vec![];
                 }
                 match route {
-                ActivitiesRoute::Collection { query } => {
-                    self.set_kind_query(KindId::ActivityExecution, query.clone());
-                    self.active_tab = ViewType::Activities;
-                    self.view = View::Collection(KindId::ActivityExecution);
-                    vec![
-                        Effect::LoadActivityExecutions {
+                    ActivitiesRoute::Collection { query } => {
+                        self.set_kind_query(KindId::ActivityExecution, query.clone());
+                        self.active_tab = ViewType::Activities;
+                        self.view = View::Collection(KindId::ActivityExecution);
+                        vec![
+                            Effect::LoadActivityExecutions {
+                                namespace: self.namespace.clone(),
+                                query: self.search_query_for_kind(KindId::ActivityExecution),
+                                page_size: self.activity_page_size,
+                                next_page_token: vec![],
+                            },
+                            Effect::CountActivityExecutions {
+                                namespace: self.namespace.clone(),
+                                query: self.search_query_for_kind(KindId::ActivityExecution),
+                            },
+                        ]
+                    }
+                    ActivitiesRoute::Detail {
+                        activity_id,
+                        run_id,
+                        tab,
+                    } => {
+                        self.active_tab = ViewType::Activities;
+                        self.view = View::Detail(KindId::ActivityExecution);
+                        self.activity_detail_tab =
+                            tab.as_deref().map(activity_tab_from_param).unwrap_or(0);
+                        self.detail_scroll = 0;
+                        self.activity_execution_detail = LoadState::Loading;
+                        self.activity_execution_task_queue = LoadState::NotLoaded;
+                        vec![Effect::LoadActivityExecutionDetail {
                             namespace: self.namespace.clone(),
-                            query: self.search_query_for_kind(KindId::ActivityExecution),
-                            page_size: self.activity_page_size,
-                            next_page_token: vec![],
-                        },
-                        Effect::CountActivityExecutions {
-                            namespace: self.namespace.clone(),
-                            query: self.search_query_for_kind(KindId::ActivityExecution),
-                        },
-                    ]
-                }
-                ActivitiesRoute::Detail {
-                    activity_id,
-                    run_id,
-                    tab,
-                } => {
-                    self.active_tab = ViewType::Activities;
-                    self.view = View::Detail(KindId::ActivityExecution);
-                    self.activity_detail_tab =
-                        tab.as_deref().map(activity_tab_from_param).unwrap_or(0);
-                    self.detail_scroll = 0;
-                    self.activity_execution_detail = LoadState::Loading;
-                    self.activity_execution_task_queue = LoadState::NotLoaded;
-                    vec![Effect::LoadActivityExecutionDetail {
-                        namespace: self.namespace.clone(),
-                        activity_id: activity_id.clone(),
-                        run_id: run_id.clone().unwrap_or_default(),
-                    }]
+                            activity_id: activity_id.clone(),
+                            run_id: run_id.clone().unwrap_or_default(),
+                        }]
+                    }
                 }
             }
-            },
         };
 
         prefix_effects.append(&mut effects);

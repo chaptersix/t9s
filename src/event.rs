@@ -4,7 +4,7 @@ use crossterm::event::{Event, EventStream, KeyCode, KeyEvent, KeyModifiers};
 use futures::StreamExt;
 use tokio::sync::mpsc;
 
-use crate::action::Action;
+use crate::action::{Action, ViewType};
 use crate::app::{InputMode, Overlay, View};
 use crate::kinds::{operation_for_key, KindId};
 
@@ -137,23 +137,29 @@ pub fn key_to_action(
         Overlay::None => {}
     }
 
+    // Ctrl chords aren't text, so keep them out of the input buffer
+    if matches!(input_mode, InputMode::Command | InputMode::Search)
+        && key.modifiers.contains(KeyModifiers::CONTROL)
+    {
+        let palette = *input_mode == InputMode::Command;
+        return match key.code {
+            KeyCode::Char('c') => Some(Action::CloseOverlay),
+            KeyCode::Char('u') => Some(Action::UpdateInputBuffer(String::new())),
+            KeyCode::Char('n') if palette => Some(Action::PaletteNext),
+            KeyCode::Char('p') if palette => Some(Action::PalettePrev),
+            _ => None,
+        };
+    }
+
     // Handle input mode keys
     match input_mode {
         InputMode::Command => {
             return match key.code {
                 KeyCode::Esc => Some(Action::CloseOverlay),
                 KeyCode::Enter => Some(Action::SubmitCommandInput(input_buffer.to_string())),
-                KeyCode::Tab => {
-                    // Tab completion: fill with first matching command
-                    let input_cmd = input_buffer.split_whitespace().next().unwrap_or("");
-                    let matches = crate::input::commands::matching_commands(input_cmd);
-                    if let Some(cmd) = matches.first() {
-                        let completed = format!("{} ", cmd.name);
-                        Some(Action::UpdateInputBuffer(completed))
-                    } else {
-                        None
-                    }
-                }
+                KeyCode::Tab => Some(Action::PaletteComplete),
+                KeyCode::Down => Some(Action::PaletteNext),
+                KeyCode::Up => Some(Action::PalettePrev),
                 KeyCode::Backspace => {
                     let mut buf = input_buffer.to_string();
                     buf.pop();
@@ -187,7 +193,7 @@ pub fn key_to_action(
         InputMode::PendingG => {
             return match key.code {
                 KeyCode::Char('g') => Some(Action::NavigateTop),
-                _ => Some(Action::Back), // Cancel the pending chord
+                _ => Some(Action::CloseOverlay), // Cancel the pending chord
             };
         }
         InputMode::Normal => {}
@@ -208,6 +214,9 @@ pub fn key_to_action(
     match key.code {
         // Global
         KeyCode::Char('q') => Some(Action::Quit),
+        KeyCode::Char('1') => Some(Action::SwitchView(ViewType::Workflows)),
+        KeyCode::Char('2') => Some(Action::SwitchView(ViewType::Schedules)),
+        KeyCode::Char('3') => Some(Action::SwitchView(ViewType::Activities)),
         KeyCode::Char(':') => Some(Action::OpenCommandInput),
         KeyCode::Char('/') if matches!(view, View::Collection(_)) => Some(Action::OpenSearch),
         KeyCode::Char('?') => Some(Action::ToggleHelp),

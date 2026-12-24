@@ -3,16 +3,15 @@ use std::time::Duration;
 
 use clap::Parser;
 use color_eyre::eyre::Result;
-use ratatui::layout::{Constraint, Layout};
 use tokio::sync::mpsc;
 
 use t9s::action::Action;
-use t9s::app::{App, ConfirmAction, Effect, InputMode, Overlay, View};
+use t9s::app::{App, ConfirmAction, Effect, Overlay};
 use t9s::client::GrpcTemporalClient;
 use t9s::config::Cli;
 use t9s::event::{key_to_action, AppEvent, RawEventHandler};
+use t9s::kinds::operation_effect_spec;
 use t9s::kinds::KindId;
-use t9s::kinds::{detail_spec, operation_effect_spec};
 use t9s::widgets;
 use t9s::worker::{CliRequest, CliWorker};
 
@@ -99,7 +98,7 @@ async fn run_tui(cli: Cli) -> Result<()> {
     // Main loop
     loop {
         // Render
-        terminal.draw(|frame| render(&mut app, frame))?;
+        terminal.draw(|frame| widgets::render(&mut app, frame))?;
 
         // Handle events
         tokio::select! {
@@ -195,94 +194,6 @@ async fn run_tui(cli: Cli) -> Result<()> {
     t9s::tui::restore()?;
 
     Ok(())
-}
-
-fn render(app: &mut App, frame: &mut ratatui::Frame) {
-    let area = frame.area();
-
-    // Dark navy background
-    frame.render_widget(
-        ratatui::widgets::Block::default()
-            .style(ratatui::style::Style::default().bg(t9s::theme::BG_DARK)),
-        area,
-    );
-
-    let layout = Layout::vertical([
-        Constraint::Length(1), // Tab bar
-        Constraint::Fill(1),   // Content
-        Constraint::Length(1), // Footer
-    ])
-    .split(area);
-
-    // Tab bar
-    widgets::tab_bar::render(app, frame, layout[0]);
-
-    // Content area
-    let content_area = layout[1];
-    match app.view {
-        View::Collection(t9s::kinds::KindId::WorkflowExecution) => {
-            widgets::collection::render_kind_collection(
-                app,
-                frame,
-                content_area,
-                t9s::kinds::KindId::WorkflowExecution,
-            )
-        }
-        View::Detail(t9s::kinds::KindId::WorkflowExecution) => {
-            if let Some(spec) = detail_spec(t9s::kinds::KindId::WorkflowExecution) {
-                (spec.render)(app, frame, content_area);
-            }
-        }
-        View::Collection(t9s::kinds::KindId::Schedule) => {
-            widgets::collection::render_kind_collection(
-                app,
-                frame,
-                content_area,
-                t9s::kinds::KindId::Schedule,
-            )
-        }
-        View::Detail(t9s::kinds::KindId::Schedule) => {
-            if let Some(spec) = detail_spec(t9s::kinds::KindId::Schedule) {
-                (spec.render)(app, frame, content_area);
-            }
-        }
-        View::Collection(t9s::kinds::KindId::ActivityExecution) => {
-            widgets::collection::render_kind_collection(
-                app,
-                frame,
-                content_area,
-                t9s::kinds::KindId::ActivityExecution,
-            )
-        }
-        View::Detail(t9s::kinds::KindId::ActivityExecution) => {
-            if let Some(spec) = detail_spec(t9s::kinds::KindId::ActivityExecution) {
-                (spec.render)(app, frame, content_area);
-            }
-        }
-    }
-
-    // Footer
-    widgets::footer::render(app, frame, layout[2]);
-
-    // Overlays
-    match &app.overlay {
-        Overlay::Help => widgets::help_overlay::render(&app.view, frame, area),
-        Overlay::Confirm(action) => widgets::confirm_modal::render(action, frame, area),
-        Overlay::NamespaceSelector => {
-            widgets::namespace_selector::render(app, frame, area);
-        }
-        Overlay::None => {}
-    }
-
-    // Input mode overlays
-    match app.input_mode {
-        InputMode::Command => widgets::command_input::render_command_modal(app, frame, area),
-        InputMode::Search => widgets::command_input::render_search_modal(app, frame, area),
-        _ => {}
-    }
-
-    // Error toast
-    widgets::error_toast::render(app, frame, area);
 }
 
 fn handle_effects(effects: Vec<Effect>, cli_handle: &t9s::worker::CliHandle, app: &App) {

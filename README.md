@@ -76,8 +76,9 @@ t9s --address temporal.example.com:7233 --tls-cert client.pem --tls-key client-k
 |-----|--------|
 | `1` | Workflows |
 | `2` | Schedules |
-| `:` | Command mode |
-| `/` | Search |
+| `3` | Activities (if the server supports them) |
+| `:` | Command palette (`Up`/`Down` to select, `Tab` to complete) |
+| `/` | Filter |
 | `?` | Help |
 | `q` | Quit |
 
@@ -138,8 +139,11 @@ src/
 ├── domain/            # Domain types (Workflow, Schedule, Namespace, etc.)
 ├── kinds/             # Kind registry and capability specs
 ├── nav/               # Deep-link location parsing/formatting
-├── widgets/           # Ratatui widgets (status bar, tables, overlays)
+├── theme.rs           # Colour tokens
+├── widgets/           # Ratatui widgets (top bar, panels, overlays)
+│   ├── ui.rs          # Shared building blocks: panels, modals, fields, time
 │   ├── collection.rs  # Generic collection view
+│   ├── detail.rs      # Layout shared by the detail views
 ├── input/             # Command definitions and parsing
 └── proto/             # Generated protobuf code
 ```

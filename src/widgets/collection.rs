@@ -1,83 +1,127 @@
-use ratatui::layout::{Constraint, Rect};
-use ratatui::style::{Modifier, Style};
-use ratatui::widgets::{Block, Borders, Cell, Paragraph, Row, Table, TableState};
+use ratatui::layout::{Constraint, Flex, Layout, Rect};
+use ratatui::style::Style;
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Cell, HighlightSpacing, Row, Table};
 use ratatui::Frame;
 
-use crate::kinds::{collection_spec, KindId};
+use crate::app::App;
+use crate::kinds::{collection_spec, Column, KindId};
 use crate::theme;
+use crate::widgets::ui;
 
-pub struct CollectionTable {
-    pub header: Row<'static>,
-    pub rows: Option<Vec<Row<'static>>>,
-    pub widths: Vec<Constraint>,
-    pub loading_label: &'static str,
-    pub empty_label: &'static str,
-    pub is_loading: bool,
-}
+const COLUMN_SPACING: u16 = 2;
+const MARKER: &str = "▌ ";
 
-pub fn render_collection(
-    frame: &mut Frame,
-    area: Rect,
-    state: &mut TableState,
-    table: CollectionTable,
-) {
-    let rows = match table.rows {
-        Some(rows) => rows,
+pub fn render(app: &mut App, frame: &mut Frame, area: Rect, kind: KindId) {
+    let spec = collection_spec(kind);
+    let rows = (spec.rows)(app);
+    let loaded = rows.as_ref().map(Vec::len).unwrap_or(0);
+    let query = app.search_query_for_kind(kind);
+    let total = match kind {
+        KindId::WorkflowExecution => app.workflow_count,
+        KindId::ActivityExecution => app.activity_count,
+        KindId::Schedule => None,
+    }
+    .map(|count| count.max(loaded as u64))
+    .unwrap_or(loaded as u64);
+
+    let mut title = vec![ui::strong(kind.label())];
+    if let Some(query) = &query {
+        title.push(ui::muted("   filter "));
+        title.push(Span::styled(
+            query.clone(),
+            Style::default().fg(theme::UV_TEXT),
+        ));
+    }
+    let position = match (spec.table_state)(app).selected() {
+        Some(selected) if loaded > 0 => {
+            format!("{} of {}", selected.min(loaded - 1) + 1, total)
+        }
+        _ => String::new(),
+    };
+    let body = ui::titled_panel(
+        frame,
+        area,
+        Line::from(title),
+        Line::from(ui::muted(position)),
+    );
+
+    let noun = kind.label().to_lowercase();
+    let rows = match rows {
         None => {
-            let label = if table.is_loading {
-                table.loading_label
-            } else {
-                table.empty_label
-            };
-            let loading = Paragraph::new(label).style(Style::default().fg(theme::TEXT_MUTED));
-            frame.render_widget(loading, area);
+            ui::placeholder(frame, body, &format!("Loading {noun}…"), "");
             return;
         }
+        Some(rows) if rows.is_empty() => {
+            if query.is_some() {
+                ui::placeholder(
+                    frame,
+                    body,
+                    &format!("No {noun} match this filter"),
+                    "Press / to change it, or submit an empty filter to clear it",
+                );
+            } else {
+                ui::placeholder(
+                    frame,
+                    body,
+                    &format!("No {noun} in {}", app.namespace),
+                    "Press : and choose Namespace to look elsewhere",
+                );
+            }
+            return;
+        }
+        Some(rows) => rows,
     };
 
-    let table = Table::new(rows, table.widths)
-        .header(table.header)
-        .block(Block::default().borders(Borders::NONE))
-        .row_highlight_style(
-            Style::default()
-                .bg(theme::BG_HIGHLIGHT)
-                .add_modifier(Modifier::BOLD),
+    // Resolve column widths here rather than in Table, so cells can be cut with an ellipsis
+    let visible: Vec<(usize, &Column)> = spec
+        .columns
+        .iter()
+        .enumerate()
+        .filter(|(_, column)| body.width >= column.min_width)
+        .collect();
+    let columns_area = Rect {
+        width: body.width.saturating_sub(MARKER.chars().count() as u16),
+        ..body
+    };
+    let widths: Vec<u16> = Layout::horizontal(visible.iter().map(|(_, c)| c.width))
+        .flex(Flex::Start)
+        .spacing(COLUMN_SPACING)
+        .split(columns_area)
+        .iter()
+        .map(|r| r.width)
+        .collect();
+
+    let header = Row::new(visible.iter().map(|(_, c)| Cell::from(ui::muted(c.label))));
+    let rows = rows.into_iter().map(|mut cells| {
+        Row::new(
+            visible
+                .iter()
+                .zip(&widths)
+                .map(|((i, _), width)| {
+                    Cell::from(ui::truncate(
+                        std::mem::take(&mut cells[*i]),
+                        *width as usize,
+                    ))
+                })
+                .collect::<Vec<_>>(),
         )
-        .highlight_symbol("▸ ");
+    });
 
-    frame.render_stateful_widget(table, area, state);
-}
+    let table = Table::new(rows, widths.iter().copied().map(Constraint::Length))
+        .header(header)
+        .column_spacing(COLUMN_SPACING)
+        .row_highlight_style(Style::default().bg(theme::SELECTION))
+        .highlight_symbol(Span::styled(MARKER, Style::default().fg(theme::UV)))
+        .highlight_spacing(HighlightSpacing::Always);
 
-pub fn header_row(labels: &[&'static str]) -> Row<'static> {
-    Row::new(
-        labels
-            .iter()
-            .map(|label| Cell::from(*label))
-            .collect::<Vec<_>>(),
-    )
-    .style(
-        Style::default()
-            .fg(theme::TEXT_DIM)
-            .add_modifier(Modifier::BOLD),
-    )
-    .height(1)
-}
-
-pub fn render_kind_collection(
-    app: &mut crate::app::App,
-    frame: &mut Frame,
-    area: Rect,
-    kind: KindId,
-) {
-    let spec = collection_spec(kind);
-    let table = CollectionTable {
-        header: header_row(spec.header),
-        rows: (spec.rows)(app),
-        widths: (spec.widths)(),
-        loading_label: spec.loading_label,
-        empty_label: spec.empty_label,
-        is_loading: (spec.is_loading)(app),
-    };
     let state = (spec.table_state)(app);
-    render_collection(frame, area, state, table);
+    frame.render_stateful_widget(table, body, state);
+
+    let list = Rect {
+        y: body.y + 1,
+        height: body.height.saturating_sub(1),
+        ..body
+    };
+    ui::scrollbar(frame, list, loaded, state.offset());
 }
