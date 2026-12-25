@@ -9,6 +9,7 @@ pub mod help_overlay;
 pub mod namespace_selector;
 pub mod schedule_detail;
 pub mod tab_bar;
+pub mod theme_picker;
 pub mod ui;
 pub mod workflow_detail;
 
@@ -56,6 +57,7 @@ pub fn render(app: &mut App, frame: &mut Frame) {
         Overlay::Help => help_overlay::render(&app.view, frame, area),
         Overlay::Confirm(action) => confirm_modal::render(action, frame, area),
         Overlay::NamespaceSelector => namespace_selector::render(app, frame, area),
+        Overlay::ThemePicker => theme_picker::render(app, frame, area),
         Overlay::None => {}
     }
     match app.input_mode {

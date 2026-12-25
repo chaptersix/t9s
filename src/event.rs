@@ -141,6 +141,27 @@ pub fn key_to_action(
                 _ => None,
             };
         }
+        Overlay::ThemePicker => {
+            let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+            return match key.code {
+                KeyCode::Esc => Some(Action::CloseOverlay),
+                KeyCode::Enter => Some(Action::ApplyTheme),
+                KeyCode::Down => Some(Action::PaletteNext),
+                KeyCode::Up => Some(Action::PalettePrev),
+                KeyCode::Char('c') if ctrl => Some(Action::CloseOverlay),
+                KeyCode::Char('n') if ctrl => Some(Action::PaletteNext),
+                KeyCode::Char('p') if ctrl => Some(Action::PalettePrev),
+                KeyCode::Char('u') if ctrl => Some(Action::UpdateInputBuffer(String::new())),
+                KeyCode::Char(_) if ctrl => None,
+                KeyCode::Backspace => {
+                    let mut buf = input_buffer.to_string();
+                    buf.pop();
+                    Some(Action::UpdateInputBuffer(buf))
+                }
+                KeyCode::Char(c) => Some(Action::UpdateInputBuffer(format!("{input_buffer}{c}"))),
+                _ => None,
+            };
+        }
         Overlay::None => {}
     }
 

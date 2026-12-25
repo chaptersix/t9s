@@ -55,7 +55,7 @@ t9s --address temporal.example.com:7233 --tls-cert client.pem --tls-key client-k
 | `TEMPORAL_API_KEY` | API key for Temporal Cloud | |
 | `TEMPORAL_TLS_CERT` | Path to TLS client certificate | |
 | `TEMPORAL_TLS_KEY` | Path to TLS client key | |
-| `T9S_THEME` | Colours, see [Themes](#themes) | `auto` |
+| `T9S_THEME` | Colours, see [Themes](#themes) | last `:theme` choice, or `auto` |
 | `T9S_LOG_FILE` | Path to log file | |
 
 ## Themes
@@ -64,10 +64,17 @@ By default t9s matches your terminal: it asks for the active palette at startup,
 follows whichever theme you use in Ghostty, Rex, or any other terminal that reports its
 colours (OSC 4/10/11). Restart t9s after switching themes.
 
-To pick one explicitly, use `--theme` or `T9S_THEME`:
+`:theme` opens a picker that previews each theme on the running app as you move or type;
+`Enter` keeps it, `Esc` puts the old one back. It lists a few popular themes that come with
+t9s, plus any Ghostty themes on your machine. The choice is remembered in `theme` in t9s's
+config directory (`~/.config/t9s` on Linux, `~/Library/Application Support/t9s` on macOS);
+choose "Match terminal" to go back to the default.
+
+`:theme <name>`, `--theme` and `T9S_THEME` choose one directly. The last two win over the
+remembered choice:
 
 ```bash
-t9s --theme "Catppuccin Mocha"        # a Ghostty theme, bundled or in ~/.config/ghostty/themes
+t9s --theme "Catppuccin Mocha"        # a theme by name, as listed by :theme
 t9s --theme ./my-theme                # a Ghostty theme file
 t9s --theme temporal                  # Temporal's brand colours
 ```
@@ -111,6 +118,7 @@ drop borders and key hints to leave room for data.
 | `:wf` | Switch to workflows |
 | `:sch` | Switch to schedules |
 | `:ns <name>` | Switch namespace |
+| `:theme` | Pick a theme, previewed as you go (`:theme <name>` to set one directly) |
 | `:signal <name> [json]` | Signal selected workflow |
 | `:open <uri>` | Open a deep link URI |
 | `:q` | Quit |
@@ -163,7 +171,7 @@ src/
 ├── kinds/             # Kind registry and capability specs
 ├── nav/               # Deep-link location parsing/formatting
 ├── theme.rs           # Colours, derived from the active theme
-├── theme/             # Theme sources: terminal query, Ghostty files
+├── theme/             # Theme sources: terminal query, Ghostty files, picker
 ├── widgets/           # Ratatui widgets (top bar, panels, overlays)
 │   ├── ui.rs          # Shared building blocks: panels, modals, fields, time
 │   ├── collection.rs  # Generic collection view

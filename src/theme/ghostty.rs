@@ -1,11 +1,46 @@
 //! Ghostty theme files: `key = value` lines, as shipped with Ghostty and by
 //! most theme projects.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ratatui::style::Color;
 
 use super::Palette;
+
+/// Popular themes, for terminals whose own themes aren't on disk. From
+/// github.com/mbadolato/iTerm2-Color-Schemes, see `bundled/LICENSE`.
+const BUNDLED: &[(&str, &str)] = &[
+    ("Catppuccin Latte", include_str!("bundled/Catppuccin Latte")),
+    ("Catppuccin Mocha", include_str!("bundled/Catppuccin Mocha")),
+    ("Dracula", include_str!("bundled/Dracula")),
+    (
+        "Ghostty Default Style Dark",
+        include_str!("bundled/Ghostty Default Style Dark"),
+    ),
+    (
+        "GitHub Dark Default",
+        include_str!("bundled/GitHub Dark Default"),
+    ),
+    (
+        "GitHub Light Default",
+        include_str!("bundled/GitHub Light Default"),
+    ),
+    ("Gruvbox Dark", include_str!("bundled/Gruvbox Dark")),
+    ("Gruvbox Light", include_str!("bundled/Gruvbox Light")),
+    (
+        "iTerm2 Solarized Dark",
+        include_str!("bundled/iTerm2 Solarized Dark"),
+    ),
+    (
+        "iTerm2 Solarized Light",
+        include_str!("bundled/iTerm2 Solarized Light"),
+    ),
+    ("Nord", include_str!("bundled/Nord")),
+    ("Rose Pine", include_str!("bundled/Rose Pine")),
+    ("Rose Pine Dawn", include_str!("bundled/Rose Pine Dawn")),
+    ("TokyoNight", include_str!("bundled/TokyoNight")),
+];
 
 /// Load a theme by name, or by path when `theme` contains a separator.
 pub fn load(theme: &str) -> Result<Palette, String> {
@@ -13,16 +48,22 @@ pub fn load(theme: &str) -> Result<Palette, String> {
         PathBuf::from(theme)
     } else {
         let dirs = theme_dirs();
-        dirs.iter()
+        let on_disk = dirs
+            .iter()
             .map(|dir| dir.join(theme))
-            .find(|path| path.is_file())
-            .ok_or_else(|| {
-                let searched: String = dirs
-                    .iter()
-                    .map(|dir| format!("\n  {}", dir.display()))
-                    .collect();
-                format!("theme \"{theme}\" not found. Looked in:{searched}")
-            })?
+            .find(|path| path.is_file());
+        match on_disk {
+            Some(path) => path,
+            None => {
+                return bundled(theme).ok_or_else(|| {
+                    let searched: String = dirs
+                        .iter()
+                        .map(|dir| format!("\n  {}", dir.display()))
+                        .collect();
+                    format!("theme \"{theme}\" not found. Looked in:{searched}")
+                })
+            }
+        }
     };
     let source = std::fs::read_to_string(&path)
         .map_err(|err| format!("can't read theme {}: {err}", path.display()))?;
@@ -32,6 +73,36 @@ pub fn load(theme: &str) -> Result<Palette, String> {
             path.display()
         )
     })
+}
+
+fn bundled(name: &str) -> Option<Palette> {
+    let (_, source) = BUNDLED.iter().find(|(theme, _)| *theme == name)?;
+    parse(source)
+}
+
+/// Every theme that can be loaded by name, in alphabetical order.
+pub fn available() -> Vec<(String, Palette)> {
+    let bundled = BUNDLED
+        .iter()
+        .filter_map(|(name, source)| Some((name.to_string(), parse(source)?)));
+    // Later entries replace earlier ones, so go from lowest to highest priority
+    let on_disk = theme_dirs().into_iter().rev().flat_map(|dir| {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|file| {
+                let name = file.file_name().into_string().ok()?;
+                let source = std::fs::read_to_string(file.path()).ok()?;
+                Some((name, parse(&source)?))
+            })
+    });
+    bundled
+        .chain(on_disk)
+        .map(|(name, palette)| (name.to_lowercase(), (name, palette)))
+        .collect::<BTreeMap<_, _>>()
+        .into_values()
+        .collect()
 }
 
 /// The user's themes first, then the ones bundled with Ghostty: the order Ghostty uses.
@@ -118,6 +189,14 @@ mod tests {
         assert_eq!(palette.ansi[0], Some(Color::Rgb(0x45, 0x47, 0x5a)));
         assert_eq!(palette.ansi[15], Some(Color::Rgb(0xa6, 0xad, 0xc8)));
         assert_eq!(palette.ansi[1], None);
+    }
+
+    #[test]
+    fn every_bundled_theme_loads() {
+        for (name, source) in BUNDLED {
+            let palette = parse(source).unwrap_or_else(|| panic!("{name} doesn't parse"));
+            assert!(palette.ansi.iter().all(Option::is_some), "{name}");
+        }
     }
 
     #[test]

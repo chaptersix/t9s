@@ -12,6 +12,8 @@ use crate::nav::{
     parse_deep_link, ActivitiesRoute, Location, RouteSegment, SchedulesRoute, UriError,
     WorkflowsRoute,
 };
+use crate::theme::picker::ThemePicker;
+use crate::theme::{self, Theme};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum View {
@@ -32,6 +34,7 @@ pub enum Overlay {
     None,
     Help,
     NamespaceSelector,
+    ThemePicker,
     Confirm(ConfirmAction),
 }
 
@@ -135,6 +138,7 @@ pub enum Effect {
         namespace: String,
     },
     SignalWorkflow(String, Option<String>, String, Option<String>),
+    SaveTheme(String),
     Quit,
 }
 
@@ -177,6 +181,13 @@ pub struct App {
 
     // Namespace selector
     pub namespace_selector_state: TableState,
+
+    // Theme
+    /// The active setting, as `--theme` takes it.
+    pub theme_setting: String,
+    /// Built from the palette the terminal reported at startup.
+    pub terminal_theme: Option<Theme>,
+    pub theme_picker: Option<ThemePicker>,
 
     // Detail scroll
     pub detail_scroll: u16,
@@ -243,6 +254,9 @@ impl App {
             task_queue_detail: LoadState::NotLoaded,
 
             namespace_selector_state: TableState::default(),
+            theme_setting: "auto".to_string(),
+            terminal_theme: None,
+            theme_picker: None,
             detail_scroll: 0,
             detail_max_scroll: Cell::new(0),
             viewport_height: Cell::new(20),
@@ -393,6 +407,10 @@ impl App {
                 vec![]
             }
             Action::CloseOverlay => {
+                if let Some(picker) = self.theme_picker.take() {
+                    picker.cancel();
+                    self.input_buffer.clear();
+                }
                 if self.overlay != Overlay::None {
                     self.overlay = Overlay::None;
                 } else if self.input_mode != InputMode::Normal {
@@ -402,11 +420,19 @@ impl App {
                 vec![]
             }
             Action::PaletteNext => {
+                if let Some(picker) = &mut self.theme_picker {
+                    picker.next();
+                    return vec![];
+                }
                 let last = palette_matches(&self.input_buffer).len().saturating_sub(1);
                 self.palette_index = (self.palette_index + 1).min(last);
                 vec![]
             }
             Action::PalettePrev => {
+                if let Some(picker) = &mut self.theme_picker {
+                    picker.previous();
+                    return vec![];
+                }
                 self.palette_index = self.palette_index.saturating_sub(1);
                 vec![]
             }
@@ -434,9 +460,28 @@ impl App {
                 effects
             }
             Action::UpdateInputBuffer(buf) => {
+                if let Some(picker) = &mut self.theme_picker {
+                    picker.filter(&buf);
+                }
                 self.input_buffer = buf;
                 self.palette_index = 0;
                 vec![]
+            }
+            Action::ApplyTheme => {
+                // With nothing selected there's nothing to apply, so stay open
+                let Some(setting) = self
+                    .theme_picker
+                    .as_ref()
+                    .and_then(|picker| picker.selected())
+                    .map(|entry| entry.setting.clone())
+                else {
+                    return vec![];
+                };
+                self.theme_picker = None;
+                self.overlay = Overlay::None;
+                self.input_buffer.clear();
+                self.theme_setting = setting.clone();
+                vec![Effect::SaveTheme(setting)]
             }
             Action::SubmitSearch(query) => {
                 self.input_mode = InputMode::Normal;
@@ -970,6 +1015,43 @@ impl App {
                 } else {
                     self.overlay = Overlay::NamespaceSelector;
                     vec![Effect::LoadNamespaces]
+                }
+            }
+            "theme" | "th" => {
+                let Some(name) = args.map(str::trim).filter(|name| !name.is_empty()) else {
+                    self.theme_picker =
+                        Some(ThemePicker::open(&self.theme_setting, self.terminal_theme));
+                    self.overlay = Overlay::ThemePicker;
+                    return vec![];
+                };
+                // Accept any capitalisation of a known theme
+                let setting = ["auto", "temporal"]
+                    .map(str::to_string)
+                    .into_iter()
+                    .chain(
+                        theme::ghostty::available()
+                            .into_iter()
+                            .map(|(name, _)| name),
+                    )
+                    .find(|known| known.eq_ignore_ascii_case(name))
+                    .unwrap_or_else(|| {
+                        // Remembered paths have to work from any directory
+                        std::fs::canonicalize(name)
+                            .ok()
+                            .and_then(|path| path.into_os_string().into_string().ok())
+                            .unwrap_or_else(|| name.to_string())
+                    });
+                match theme::resolve(&setting, self.terminal_theme) {
+                    Ok(theme) => {
+                        theme::set(theme);
+                        self.theme_setting = setting.clone();
+                        vec![Effect::SaveTheme(setting)]
+                    }
+                    Err(err) => {
+                        let summary = err.lines().next().unwrap_or_default();
+                        self.last_error = Some((summary.to_string(), Instant::now()));
+                        vec![]
+                    }
                 }
             }
             "quit" | "q" => {

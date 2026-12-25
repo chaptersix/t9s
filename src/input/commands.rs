@@ -32,6 +32,12 @@ pub static COMMANDS: &[CommandDef] = &[
         usage: None,
     },
     CommandDef {
+        name: "theme",
+        aliases: &["th"],
+        description: "Change theme",
+        usage: None,
+    },
+    CommandDef {
         name: "signal",
         aliases: &["sig"],
         description: "Signal workflow…",

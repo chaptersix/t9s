@@ -10,6 +10,7 @@ use crate::app::{InputMode, LoadState, Overlay, View};
 use crate::domain::*;
 use crate::event::key_to_action;
 use crate::kinds::{registry, KindId, OperationId};
+use crate::theme;
 
 fn workflow(id: &str, status: WorkflowStatus) -> WorkflowSummary {
     WorkflowSummary {
@@ -130,6 +131,9 @@ fn renders_at_any_size() {
                     draw(&mut app, width, height);
                 }
                 app.overlay = Overlay::None;
+                app.update(Action::SubmitCommandInput("theme ".to_string()));
+                draw(&mut app, width, height);
+                app.update(Action::CloseOverlay);
                 for mode in [InputMode::Command, InputMode::Search] {
                     app.input_mode = mode;
                     draw(&mut app, width, height);
@@ -272,4 +276,65 @@ fn paging_follows_the_pane_height() {
     let visible = app.viewport_height.get();
     assert!(visible < 12);
     assert_eq!(app.detail_scroll, visible - 1);
+}
+
+fn type_text(app: &mut App, text: &str) {
+    for c in text.chars() {
+        press(app, KeyCode::Char(c));
+    }
+}
+
+#[test]
+fn theme_picker_previews_then_keeps_or_reverts() {
+    let mut app = app();
+    theme::set(theme::TEMPORAL);
+    let nord = theme::resolve("Nord", None).unwrap();
+
+    type_text(&mut app, ":theme");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.overlay, Overlay::ThemePicker);
+    assert_eq!(theme::current(), theme::TEMPORAL, "opening changes nothing");
+
+    type_text(&mut app, "nord");
+    assert_eq!(theme::current(), nord, "highlighting previews");
+    let screen = draw(&mut app, 120, 24);
+    assert!(screen.contains("Nord") && screen.contains("payment-1"));
+
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.overlay, Overlay::None);
+    assert_eq!(theme::current(), theme::TEMPORAL, "Esc reverts");
+    assert!(app.input_buffer.is_empty());
+
+    type_text(&mut app, ":theme");
+    press(&mut app, KeyCode::Enter);
+    type_text(&mut app, "nord");
+    let effects = press(&mut app, KeyCode::Enter);
+    assert!(matches!(&effects[..], [Effect::SaveTheme(name)] if name == "Nord"));
+    assert_eq!(theme::current(), nord);
+    assert_eq!(app.theme_setting, "Nord");
+}
+
+#[test]
+fn theme_picker_without_matches_shows_the_old_theme_and_stays_open() {
+    let mut app = app();
+    theme::set(theme::TEMPORAL);
+    app.update(Action::SubmitCommandInput("theme ".to_string()));
+    type_text(&mut app, "zzz");
+    assert_eq!(theme::current(), theme::TEMPORAL);
+    assert!(draw(&mut app, 120, 24).contains("No matching themes"));
+    assert!(press(&mut app, KeyCode::Enter).is_empty());
+    assert_eq!(app.overlay, Overlay::ThemePicker);
+}
+
+#[test]
+fn theme_command_takes_a_name_in_any_case() {
+    let mut app = app();
+    let effects = app.update(Action::SubmitCommandInput("theme rose pine".to_string()));
+    assert!(matches!(&effects[..], [Effect::SaveTheme(name)] if name == "Rose Pine"));
+    let before = theme::current();
+    assert!(app
+        .update(Action::SubmitCommandInput("theme nope".to_string()))
+        .is_empty());
+    assert_eq!(theme::current(), before);
+    assert!(app.last_error.is_some());
 }

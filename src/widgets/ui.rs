@@ -174,15 +174,33 @@ pub fn modal(frame: &mut Frame, area: Rect, width: u16, height: u16) -> Rect {
         width,
         height,
     };
-    frame.render_widget(Clear, modal_area);
+    surface(frame, modal_area)
+}
+
+/// A raised, rounded box over whatever is already drawn.
+pub fn surface(frame: &mut Frame, area: Rect) -> Rect {
+    frame.render_widget(Clear, area);
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .style(Style::default().bg(theme::current().raised))
         .border_style(Style::default().fg(theme::current().edge));
-    let inner = block.inner(modal_area);
-    frame.render_widget(block, modal_area);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
     inner
+}
+
+/// Rows of a palette: input, rule, list, rule, footer.
+pub fn palette_rows(inner: Rect) -> [Rect; 5] {
+    let [input, top, list, bottom, footer] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Fill(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(inner);
+    [inset(input), top, list, bottom, inset(footer)]
 }
 
 pub fn inset(area: Rect) -> Rect {

@@ -8,9 +8,11 @@
 //! follow the Temporal Web UI: blue is in flight, green is done.
 
 pub mod ghostty;
+pub mod picker;
 pub mod terminal;
 
 use std::cell::Cell;
+use std::path::PathBuf;
 
 use ratatui::style::Color;
 
@@ -86,6 +88,35 @@ pub fn current() -> Theme {
 
 pub fn set(theme: Theme) {
     CURRENT.set(theme);
+}
+
+/// Turn a theme setting into colours: "auto", "temporal", or a Ghostty theme name or path.
+/// `terminal` is what "auto" stands for, when the terminal reported its palette.
+pub fn resolve(setting: &str, terminal: Option<Theme>) -> Result<Theme, String> {
+    match setting {
+        "auto" => Ok(terminal.unwrap_or(TEMPORAL)),
+        "temporal" => Ok(TEMPORAL),
+        name => ghostty::load(name).map(|palette| Theme::from_palette(&palette)),
+    }
+}
+
+/// The theme chosen with `:theme`, kept in its own file so config.toml stays hand-written.
+fn saved_path() -> Option<PathBuf> {
+    Some(dirs::config_dir()?.join("t9s").join("theme"))
+}
+
+pub fn load_saved() -> Option<String> {
+    let setting = std::fs::read_to_string(saved_path()?).ok()?;
+    let setting = setting.trim();
+    (!setting.is_empty()).then(|| setting.to_string())
+}
+
+pub fn save(setting: &str) -> std::io::Result<()> {
+    let path = saved_path().ok_or(std::io::ErrorKind::NotFound)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, format!("{setting}\n"))
 }
 
 impl Theme {

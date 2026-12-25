@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use clap::Parser;
 use color_eyre::eyre::Result;
@@ -38,18 +38,11 @@ async fn main() -> Result<()> {
 }
 
 async fn run_tui(cli: Cli) -> Result<()> {
-    // Report a bad theme before connecting or touching the screen
-    let named_theme = match cli.theme.as_str() {
-        "auto" => None,
-        "temporal" => Some(theme::TEMPORAL),
-        name => match theme::ghostty::load(name) {
-            Ok(palette) => Some(Theme::from_palette(&palette)),
-            Err(err) => {
-                eprintln!("{err}");
-                std::process::exit(1);
-            }
-        },
-    };
+    // Report a bad --theme before connecting or touching the screen
+    if let Some(Err(err)) = cli.theme.as_deref().map(|name| theme::resolve(name, None)) {
+        eprintln!("{err}");
+        std::process::exit(1);
+    }
 
     // Connect to Temporal
     let client = GrpcTemporalClient::connect(
@@ -108,12 +101,19 @@ async fn run_tui(cli: Cli) -> Result<()> {
     // Set up terminal
     let mut terminal = t9s::tui::init()?;
 
-    // The terminal answers on stdin, so ask before the event handler starts reading it
-    theme::set(
-        named_theme
-            .or_else(|| theme::terminal::query().map(|p| Theme::from_palette(&p)))
-            .unwrap_or(theme::TEMPORAL),
-    );
+    // The terminal answers on stdin, so ask before the event handler starts reading it.
+    // Needed even with a named theme, for the picker's "Match terminal".
+    app.terminal_theme = theme::terminal::query().map(|palette| Theme::from_palette(&palette));
+    app.theme_setting = cli
+        .theme
+        .or_else(theme::load_saved)
+        .unwrap_or_else(|| "auto".to_string());
+    let active = theme::resolve(&app.theme_setting, app.terminal_theme).or_else(|_| {
+        // A saved theme can disappear, which shouldn't stop t9s from starting
+        app.theme_setting = "auto".to_string();
+        theme::resolve("auto", app.terminal_theme)
+    });
+    theme::set(active.unwrap_or(theme::TEMPORAL));
 
     // Set up event handler
     let mut events = RawEventHandler::new(Duration::from_secs(1));
@@ -147,7 +147,7 @@ async fn run_tui(cli: Cli) -> Result<()> {
                                         .unwrap_or_default(),
                                     };
                                     app.overlay = Overlay::None;
-                                    handle_effects(effects, &cli_handle, &app);
+                                    handle_effects(effects, &cli_handle, &mut app);
                                     continue;
                                 }
                                 crossterm::event::KeyCode::Char('n') | crossterm::event::KeyCode::Esc => {
@@ -174,7 +174,7 @@ async fn run_tui(cli: Cli) -> Result<()> {
                                         if let Some(ns) = app.namespaces.get(idx) {
                                             let ns_name = ns.name.clone();
                                             let effects = app.update(Action::SwitchNamespace(ns_name));
-                                            handle_effects(effects, &cli_handle, &app);
+                                            handle_effects(effects, &cli_handle, &mut app);
                                         }
                                     }
                                     continue;
@@ -199,19 +199,19 @@ async fn run_tui(cli: Cli) -> Result<()> {
                             &app.input_buffer,
                         ) {
                             let effects = app.update(action);
-                            handle_effects(effects, &cli_handle, &app);
+                            handle_effects(effects, &cli_handle, &mut app);
                         }
                     }
                     AppEvent::Resize => {} // The next loop iteration redraws
                     AppEvent::Tick => {
                         let effects = app.update(Action::Tick);
-                        handle_effects(effects, &cli_handle, &app);
+                        handle_effects(effects, &cli_handle, &mut app);
                     }
                 }
             }
             Some(action) = action_rx.recv() => {
                 let effects = app.update(action);
-                handle_effects(effects, &cli_handle, &app);
+                handle_effects(effects, &cli_handle, &mut app);
             }
         }
 
@@ -226,7 +226,7 @@ async fn run_tui(cli: Cli) -> Result<()> {
     Ok(())
 }
 
-fn handle_effects(effects: Vec<Effect>, cli_handle: &t9s::worker::CliHandle, app: &App) {
+fn handle_effects(effects: Vec<Effect>, cli_handle: &t9s::worker::CliHandle, app: &mut App) {
     for effect in effects {
         match effect {
             Effect::LoadWorkflows => {
@@ -392,6 +392,14 @@ fn handle_effects(effects: Vec<Effect>, cli_handle: &t9s::worker::CliHandle, app
                     signal_name,
                     input,
                 });
+            }
+            Effect::SaveTheme(setting) => {
+                if let Err(err) = theme::save(&setting) {
+                    app.last_error = Some((
+                        format!("theme applied, but not saved for next time: {err}"),
+                        Instant::now(),
+                    ));
+                }
             }
             Effect::Quit => {}
         }

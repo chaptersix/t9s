@@ -32,6 +32,7 @@ pub enum Action {
     PaletteNext,
     PalettePrev,
     PaletteComplete,
+    ApplyTheme,
     ToggleHelp,
     SwitchNamespace(String),
 

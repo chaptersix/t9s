@@ -1,4 +1,4 @@
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::widgets::Block;
@@ -15,7 +15,7 @@ const WIDTH: u16 = 64;
 pub fn render_command_modal(app: &App, frame: &mut Frame, area: Rect) {
     // Sized for the full list, so the palette doesn't jump while filtering
     let inner = ui::modal(frame, area, WIDTH, COMMANDS.len() as u16 + 6);
-    let [input, top_rule, list, bottom_rule, footer] = modal_rows(inner);
+    let [input, top_rule, list, bottom_rule, footer] = ui::palette_rows(inner);
 
     frame.render_widget(
         ui::input_line(":", &app.input_buffer, "Run a command…", input.width),
@@ -76,7 +76,7 @@ pub fn render_search_modal(app: &App, frame: &mut Frame, area: Rect) {
     let (View::Collection(kind) | View::Detail(kind)) = app.view;
     let examples = search_examples(kind);
     let inner = ui::modal(frame, area, WIDTH, examples.len() as u16 + 7);
-    let [input, top_rule, list, bottom_rule, footer] = modal_rows(inner);
+    let [input, top_rule, list, bottom_rule, footer] = ui::palette_rows(inner);
 
     let placeholder = format!("Filter {}…", kind.label().to_lowercase());
     frame.render_widget(
@@ -102,18 +102,6 @@ pub fn render_search_modal(app: &App, frame: &mut Frame, area: Rect) {
         ui::footer_hints(&[("Cancel", "Esc"), (apply, "↵")], footer.width),
         footer,
     );
-}
-
-fn modal_rows(inner: Rect) -> [Rect; 5] {
-    let [input, top, list, bottom, footer] = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Fill(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-    ])
-    .areas(inner);
-    [ui::inset(input), top, list, bottom, ui::inset(footer)]
 }
 
 /// The `y`th row of `area`, or an empty rect once it runs past the bottom.
