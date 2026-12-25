@@ -67,9 +67,13 @@ fn summary(detail: &WorkflowDetail, width: u16) -> Vec<Line<'static>> {
     lines.extend(ui::field("Type", &wf.workflow_type, width));
     lines.extend(ui::field("Task queue", &wf.task_queue, width));
     lines.push(Line::default());
-    lines.push(ui::field_spans("Status", workflow_status(&wf.status)));
-    lines.push(ui::timestamp_field("Started", Some(wf.start_time)));
-    lines.push(ui::timestamp_field("Closed", wf.close_time));
+    lines.extend(ui::field_spans(
+        "Status",
+        workflow_status(&wf.status),
+        width,
+    ));
+    lines.extend(ui::timestamp_field("Started", Some(wf.start_time), width));
+    lines.extend(ui::timestamp_field("Closed", wf.close_time, width));
     lines.extend(ui::field("Duration", &ui::duration(elapsed), width));
     lines.push(Line::default());
     lines.extend(ui::field(
@@ -101,7 +105,7 @@ fn io(detail: &WorkflowDetail, width: u16) -> Vec<Line<'static>> {
 
 fn failure_title() -> Line<'static> {
     Line::from(vec![
-        Span::styled("✗ ", Style::default().fg(theme::RED)),
+        Span::styled("✗ ", Style::default().fg(theme::current().red)),
         ui::strong("Failure"),
     ])
 }
@@ -156,6 +160,9 @@ fn history(events: &[HistoryEvent], width: u16) -> Vec<Line<'static>> {
             let clock = event.timestamp.with_timezone(&chrono::Local);
             right = format!("{}  {right:>8}", clock.format("%H:%M:%S"));
         }
+        if width < 44 {
+            right.clear(); // In a narrow split the event name needs the room
+        }
         let name_width = width.saturating_sub(GUTTER + right.chars().count() + 2);
         let name = ui::fit(&humanize(&event.event_type), name_width);
         lines.push(Line::from(vec![
@@ -199,7 +206,7 @@ fn history(events: &[HistoryEvent], width: u16) -> Vec<Line<'static>> {
 }
 
 fn rail() -> Span<'static> {
-    Span::styled("      │ ", Style::default().fg(theme::LINE))
+    Span::styled("      │ ", Style::default().fg(theme::current().line))
 }
 
 /// `ActivityTaskScheduled` -> `Activity Task Scheduled`
@@ -218,19 +225,19 @@ fn humanize(event_type: &str) -> String {
 
 fn event_color(event_type: &str) -> Color {
     if event_type.contains("Failed") {
-        theme::RED
+        theme::current().red
     } else if event_type.contains("TimedOut") {
-        theme::ORANGE
+        theme::current().orange
     } else if event_type.contains("Cancel") || event_type.contains("Terminated") {
-        theme::YELLOW
+        theme::current().yellow
     } else if event_type.starts_with("WorkflowTask") {
-        theme::LINE
+        theme::current().line
     } else if event_type.contains("Completed") || event_type.contains("Fired") {
-        theme::GREEN
+        theme::current().green
     } else if event_type.contains("Started") {
-        theme::BLUE
+        theme::current().blue
     } else {
-        theme::TEXT_MUTED
+        theme::current().text_muted
     }
 }
 
@@ -247,9 +254,9 @@ fn render_pending(app: &App, detail: &WorkflowDetail, frame: &mut Frame, area: R
         }
         // A retrying activity is the usual reason to be on this tab
         let color = if activity.attempt > 1 {
-            theme::YELLOW
+            theme::current().yellow
         } else {
-            theme::BLUE
+            theme::current().blue
         };
         lines.push(ui::truncate(
             Line::from(vec![

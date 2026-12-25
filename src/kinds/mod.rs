@@ -292,7 +292,7 @@ static WORKFLOW_COLLECTION: CollectionSpec = CollectionSpec {
         column("Workflow ID", Constraint::Fill(4), 0),
         column("Type", Constraint::Fill(3), 56),
         column("Task queue", Constraint::Fill(2), 92),
-        column("Started", Constraint::Length(9), 40),
+        column("Started", Constraint::Length(9), 32),
         column("Duration", Constraint::Length(9), 76),
     ],
     rows: workflow_rows,
@@ -304,7 +304,7 @@ static SCHEDULE_COLLECTION: CollectionSpec = CollectionSpec {
         column("Status", Constraint::Length(9), 0),
         column("Schedule ID", Constraint::Fill(4), 0),
         column("Workflow type", Constraint::Fill(3), 56),
-        column("Next run", Constraint::Length(9), 40),
+        column("Next run", Constraint::Length(9), 32),
         column("Recent runs", Constraint::Length(11), 76),
     ],
     rows: schedule_rows,
@@ -317,7 +317,7 @@ static ACTIVITY_COLLECTION: CollectionSpec = CollectionSpec {
         column("Activity ID", Constraint::Fill(4), 0),
         column("Type", Constraint::Fill(3), 56),
         column("Task queue", Constraint::Fill(2), 92),
-        column("Scheduled", Constraint::Length(9), 40),
+        column("Scheduled", Constraint::Length(9), 32),
         column("Closed", Constraint::Length(9), 76),
     ],
     rows: activity_rows,
@@ -385,37 +385,35 @@ fn activity_table_state(app: &mut crate::app::App) -> &mut ratatui::widgets::Tab
     &mut app.activity_execution_table_state
 }
 
-// Status colours follow the Temporal Web UI: blue is in flight, green is done.
-
 pub fn workflow_status(status: &WorkflowStatus) -> Vec<Span<'static>> {
     let (label, color) = match status {
-        WorkflowStatus::Running => ("Running", theme::BLUE),
-        WorkflowStatus::Completed => ("Completed", theme::GREEN),
-        WorkflowStatus::Failed => ("Failed", theme::RED),
-        WorkflowStatus::Canceled => ("Canceled", theme::YELLOW),
-        WorkflowStatus::Terminated => ("Terminated", theme::YELLOW),
-        WorkflowStatus::TimedOut => ("Timed out", theme::ORANGE),
-        WorkflowStatus::ContinuedAsNew => ("Continued", theme::VIOLET),
+        WorkflowStatus::Running => ("Running", theme::current().blue),
+        WorkflowStatus::Completed => ("Completed", theme::current().green),
+        WorkflowStatus::Failed => ("Failed", theme::current().red),
+        WorkflowStatus::Canceled => ("Canceled", theme::current().yellow),
+        WorkflowStatus::Terminated => ("Terminated", theme::current().yellow),
+        WorkflowStatus::TimedOut => ("Timed out", theme::current().orange),
+        WorkflowStatus::ContinuedAsNew => ("Continued", theme::current().violet),
     };
     ui::status(status.symbol(), label, color)
 }
 
 pub fn activity_status(status: &ActivityExecutionStatus) -> Vec<Span<'static>> {
     let (label, color) = match status {
-        ActivityExecutionStatus::Running => ("Running", theme::BLUE),
-        ActivityExecutionStatus::Completed => ("Completed", theme::GREEN),
-        ActivityExecutionStatus::Failed => ("Failed", theme::RED),
-        ActivityExecutionStatus::Canceled => ("Canceled", theme::YELLOW),
-        ActivityExecutionStatus::Terminated => ("Terminated", theme::YELLOW),
-        ActivityExecutionStatus::TimedOut => ("Timed out", theme::ORANGE),
+        ActivityExecutionStatus::Running => ("Running", theme::current().blue),
+        ActivityExecutionStatus::Completed => ("Completed", theme::current().green),
+        ActivityExecutionStatus::Failed => ("Failed", theme::current().red),
+        ActivityExecutionStatus::Canceled => ("Canceled", theme::current().yellow),
+        ActivityExecutionStatus::Terminated => ("Terminated", theme::current().yellow),
+        ActivityExecutionStatus::TimedOut => ("Timed out", theme::current().orange),
     };
     ui::status(status.symbol(), label, color)
 }
 
 pub fn schedule_status(state: &ScheduleState) -> Vec<Span<'static>> {
     match state {
-        ScheduleState::Active => ui::status("●", "Active", theme::GREEN),
-        ScheduleState::Paused => ui::status("○", "Paused", theme::YELLOW),
+        ScheduleState::Active => ui::status("●", "Active", theme::current().green),
+        ScheduleState::Paused => ui::status("○", "Paused", theme::current().yellow),
     }
 }
 

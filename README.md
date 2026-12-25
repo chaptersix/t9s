@@ -55,7 +55,30 @@ t9s --address temporal.example.com:7233 --tls-cert client.pem --tls-key client-k
 | `TEMPORAL_API_KEY` | API key for Temporal Cloud | |
 | `TEMPORAL_TLS_CERT` | Path to TLS client certificate | |
 | `TEMPORAL_TLS_KEY` | Path to TLS client key | |
+| `T9S_THEME` | Colours, see [Themes](#themes) | `auto` |
 | `T9S_LOG_FILE` | Path to log file | |
+
+## Themes
+
+By default t9s matches your terminal: it asks for the active palette at startup, so it
+follows whichever theme you use in Ghostty, Rex, or any other terminal that reports its
+colours (OSC 4/10/11). Restart t9s after switching themes.
+
+To pick one explicitly, use `--theme` or `T9S_THEME`:
+
+```bash
+t9s --theme "Catppuccin Mocha"        # a Ghostty theme, bundled or in ~/.config/ghostty/themes
+t9s --theme ./my-theme                # a Ghostty theme file
+t9s --theme temporal                  # Temporal's brand colours
+```
+
+If the terminal doesn't report its colours, t9s uses `temporal`.
+
+## Splits
+
+The layout adapts to the pane. Narrow panes shrink statuses to their symbol and hide
+less important columns; short, wide ones place input and output beside the summary; very small ones
+drop borders and key hints to leave room for data.
 
 ## Keybindings
 
@@ -139,7 +162,8 @@ src/
 ├── domain/            # Domain types (Workflow, Schedule, Namespace, etc.)
 ├── kinds/             # Kind registry and capability specs
 ├── nav/               # Deep-link location parsing/formatting
-├── theme.rs           # Colour tokens
+├── theme.rs           # Colours, derived from the active theme
+├── theme/             # Theme sources: terminal query, Ghostty files
 ├── widgets/           # Ratatui widgets (top bar, panels, overlays)
 │   ├── ui.rs          # Shared building blocks: panels, modals, fields, time
 │   ├── collection.rs  # Generic collection view

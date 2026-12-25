@@ -15,26 +15,28 @@ use crate::domain::TaskQueueInfo;
 use crate::theme;
 
 const LABEL_WIDTH: usize = 20;
+/// Below this, a value that doesn't fit beside its label moves under it.
+const STACK_WIDTH: u16 = 48;
 
 // ---------------------------------------------------------------- text styles
 
 pub fn text(s: impl Into<String>) -> Span<'static> {
-    Span::styled(s.into(), Style::default().fg(theme::TEXT))
+    Span::styled(s.into(), Style::default().fg(theme::current().text))
 }
 
 pub fn dim(s: impl Into<String>) -> Span<'static> {
-    Span::styled(s.into(), Style::default().fg(theme::TEXT_DIM))
+    Span::styled(s.into(), Style::default().fg(theme::current().text_dim))
 }
 
 pub fn muted(s: impl Into<String>) -> Span<'static> {
-    Span::styled(s.into(), Style::default().fg(theme::TEXT_MUTED))
+    Span::styled(s.into(), Style::default().fg(theme::current().text_muted))
 }
 
 pub fn strong(s: impl Into<String>) -> Span<'static> {
     Span::styled(
         s.into(),
         Style::default()
-            .fg(theme::TEXT)
+            .fg(theme::current().text)
             .add_modifier(Modifier::BOLD),
     )
 }
@@ -53,31 +55,59 @@ pub fn key_hint(label: &str, key: &str) -> Vec<Span<'static>> {
         muted(format!("{label} ")),
         Span::styled(
             format!(" {key} "),
-            Style::default().fg(theme::TEXT_DIM).bg(theme::LINE),
+            Style::default()
+                .fg(theme::current().text_dim)
+                .bg(theme::current().line),
         ),
     ]
 }
 
-pub fn join_hints(hints: &[(&str, &str)]) -> Line<'static> {
-    let mut spans = Vec::new();
-    for (i, (label, key)) in hints.iter().enumerate() {
-        if i > 0 {
+/// Right-aligned hints for a modal's footer. The least important come first,
+/// and are left out when the modal is narrow.
+pub fn footer_hints(hints: &[(&str, &str)], width: u16) -> Line<'static> {
+    let mut line = Line::default();
+    for (label, key) in hints.iter().rev() {
+        let mut spans = key_hint(label, key);
+        if !line.spans.is_empty() {
             spans.push(Span::raw("   "));
         }
-        spans.extend(key_hint(label, key));
+        spans.extend(line.spans.clone());
+        let longer = Line::from(spans);
+        if longer.width() > width as usize {
+            break;
+        }
+        line = longer;
     }
-    Line::from(spans)
+    line.right_aligned()
 }
 
 // --------------------------------------------------------------------- layout
 
+/// Whether the pane is too small to spend rows and columns on borders.
+pub fn is_compact(frame: &Frame) -> bool {
+    let area = frame.area();
+    area.width < 50 || area.height < 10
+}
+
 /// A rounded block that sits on the chrome. Returns the padded area inside it.
+/// In a small split it is a plain surface, which gives the borders' space to content.
 pub fn panel(frame: &mut Frame, area: Rect) -> Rect {
+    if is_compact(frame) {
+        frame.render_widget(
+            Block::default().style(Style::default().bg(theme::current().surface)),
+            area,
+        );
+        return inset(area);
+    }
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .style(Style::default().bg(theme::SURFACE))
-        .border_style(Style::default().fg(theme::LINE).bg(theme::CHROME))
+        .style(Style::default().bg(theme::current().surface))
+        .border_style(
+            Style::default()
+                .fg(theme::current().line)
+                .bg(theme::current().chrome),
+        )
         .padding(Padding::horizontal(1));
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -130,12 +160,13 @@ pub fn split_line(frame: &mut Frame, area: Rect, left: Line<'static>, right: Lin
 /// Dim everything drawn so far and open a raised surface on top of it.
 pub fn modal(frame: &mut Frame, area: Rect, width: u16, height: u16) -> Rect {
     for cell in &mut frame.buffer_mut().content {
-        cell.fg = theme::blend(cell.fg, theme::SCRIM, 0.55);
-        cell.bg = theme::blend(cell.bg, theme::SCRIM, 0.55);
+        cell.fg = theme::blend(cell.fg, theme::current().scrim, 0.55);
+        cell.bg = theme::blend(cell.bg, theme::current().scrim, 0.55);
     }
 
-    let width = width.min(area.width.saturating_sub(4));
-    let height = height.min(area.height.saturating_sub(2));
+    let (margin_x, margin_y) = if is_compact(frame) { (0, 0) } else { (4, 2) };
+    let width = width.min(area.width.saturating_sub(margin_x));
+    let height = height.min(area.height.saturating_sub(margin_y));
     let modal_area = Rect {
         x: area.x + (area.width - width) / 2,
         // Slightly above centre, where the eye already is
@@ -147,8 +178,8 @@ pub fn modal(frame: &mut Frame, area: Rect, width: u16, height: u16) -> Rect {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .style(Style::default().bg(theme::RAISED))
-        .border_style(Style::default().fg(theme::EDGE));
+        .style(Style::default().bg(theme::current().raised))
+        .border_style(Style::default().fg(theme::current().edge));
     let inner = block.inner(modal_area);
     frame.render_widget(block, modal_area);
     inner
@@ -160,10 +191,12 @@ pub fn inset(area: Rect) -> Rect {
 
 /// Text input with a block cursor, or a placeholder while empty.
 pub fn input_line(prompt: &str, value: &str, placeholder: &str, width: u16) -> Line<'static> {
-    let cursor = Style::default().fg(theme::RAISED).bg(theme::TEXT);
+    let cursor = Style::default()
+        .fg(theme::current().raised)
+        .bg(theme::current().text);
     let mut spans = vec![Span::styled(
         format!("{prompt} "),
-        Style::default().fg(theme::UV_TEXT),
+        Style::default().fg(theme::current().accent_text),
     )];
     if value.is_empty() {
         let mut chars = placeholder.chars();
@@ -192,7 +225,7 @@ pub fn rule(frame: &mut Frame, area: Rect) {
     frame.render_widget(
         Span::styled(
             "─".repeat(area.width as usize),
-            Style::default().fg(theme::LINE),
+            Style::default().fg(theme::current().line),
         ),
         area,
     );
@@ -235,7 +268,11 @@ pub fn scrollbar(frame: &mut Frame, area: Rect, total: usize, offset: usize) {
             .end_symbol(None)
             .track_symbol(None)
             .thumb_symbol("┃")
-            .thumb_style(Style::default().fg(theme::TEXT_MUTED).bg(theme::CHROME)),
+            .thumb_style(
+                Style::default()
+                    .fg(theme::current().text_muted)
+                    .bg(theme::current().chrome),
+            ),
         track,
         &mut state,
     );
@@ -249,6 +286,7 @@ pub fn scroll_body(app: &App, frame: &mut Frame, area: Rect, lines: Vec<Line<'st
         .saturating_sub(area.height as usize)
         .min(u16::MAX as usize) as u16;
     app.detail_max_scroll.set(max);
+    app.viewport_height.set(area.height);
     let offset = app.detail_scroll.min(max);
     frame.render_widget(Paragraph::new(lines).scroll((offset, 0)), area);
     scrollbar(frame, area, total, offset as usize);
@@ -264,7 +302,7 @@ pub fn tabs(labels: &[&str], active: usize, width: u16) -> Line<'static> {
             spans.push(Span::raw("   "));
         }
         spans.push(if i == active {
-            strong(*label).underlined_uv()
+            strong(*label).underlined_accent()
         } else {
             muted(*label)
         });
@@ -280,13 +318,13 @@ pub fn tabs(labels: &[&str], active: usize, width: u16) -> Line<'static> {
     ])
 }
 
-trait UnderlinedUv {
-    fn underlined_uv(self) -> Self;
+trait UnderlinedAccent {
+    fn underlined_accent(self) -> Self;
 }
 
-impl UnderlinedUv for Span<'static> {
-    fn underlined_uv(self) -> Self {
-        let style = self.style.fg(theme::UV_TEXT);
+impl UnderlinedAccent for Span<'static> {
+    fn underlined_accent(self) -> Self {
+        let style = self.style.fg(theme::current().accent_text);
         self.style(style.add_modifier(Modifier::UNDERLINED))
     }
 }
@@ -297,29 +335,41 @@ pub fn section(title: &str) -> Line<'static> {
 
 /// `Label      value`, wrapping long values under themselves.
 pub fn field(label: &str, value: &str, width: u16) -> Vec<Line<'static>> {
-    let value = if value.is_empty() { "–" } else { value };
+    if value.is_empty() {
+        return field_spans(label, vec![muted("–")], width);
+    }
     let room = (width as usize).saturating_sub(LABEL_WIDTH);
+    if width < STACK_WIDTH && Span::raw(value).width() > room {
+        let mut lines = vec![Line::from(muted(label))];
+        lines.extend(
+            wrap(value, width as usize)
+                .into_iter()
+                .map(|chunk| Line::from(text(chunk))),
+        );
+        return lines;
+    }
     wrap(value, room)
         .into_iter()
         .enumerate()
         .map(|(i, chunk)| {
             let label = if i == 0 { label } else { "" };
-            Line::from(vec![
-                muted(format!("{label:<LABEL_WIDTH$}")),
-                if value == "–" {
-                    muted(chunk)
-                } else {
-                    text(chunk)
-                },
-            ])
+            Line::from(vec![muted(format!("{label:<LABEL_WIDTH$}")), text(chunk)])
         })
         .collect()
 }
 
-pub fn field_spans(label: &str, value: Vec<Span<'static>>) -> Line<'static> {
+/// A field whose value is already styled.
+pub fn field_spans(label: &str, value: Vec<Span<'static>>, width: u16) -> Vec<Line<'static>> {
+    let value_width: usize = value.iter().map(Span::width).sum();
+    if width < STACK_WIDTH && LABEL_WIDTH + value_width > width as usize {
+        return vec![
+            Line::from(muted(label)),
+            truncate(Line::from(value), width as usize),
+        ];
+    }
     let mut spans = vec![muted(format!("{label:<LABEL_WIDTH$}"))];
     spans.extend(value);
-    Line::from(spans)
+    vec![Line::from(spans)]
 }
 
 /// Pretty-printed JSON with recessed keys, wrapped to `width`.
@@ -350,9 +400,11 @@ fn json_line(line: &str) -> Line<'static> {
         None => (value, ""),
     };
     let value_style = match value.chars().next() {
-        Some('"') => Style::default().fg(theme::TEXT),
-        Some(c) if c.is_ascii_alphanumeric() || c == '-' => Style::default().fg(theme::UV_TEXT),
-        _ => Style::default().fg(theme::TEXT_MUTED),
+        Some('"') => Style::default().fg(theme::current().text),
+        Some(c) if c.is_ascii_alphanumeric() || c == '-' => {
+            Style::default().fg(theme::current().accent_text)
+        }
+        _ => Style::default().fg(theme::current().text_muted),
     };
     Line::from(vec![
         Span::raw(indent.to_string()),
@@ -371,7 +423,7 @@ pub fn task_queue(tq: &TaskQueueInfo, width: u16) -> Vec<Line<'static>> {
         lines.push(Line::from(status(
             "○",
             "No workers are polling this task queue",
-            theme::YELLOW,
+            theme::current().yellow,
         )));
         return lines;
     }
@@ -401,13 +453,14 @@ pub fn timestamp(dt: DateTime<Utc>) -> String {
 }
 
 /// Exact time first, distance second.
-pub fn timestamp_field(label: &str, dt: Option<DateTime<Utc>>) -> Line<'static> {
+pub fn timestamp_field(label: &str, dt: Option<DateTime<Utc>>, width: u16) -> Vec<Line<'static>> {
     field_spans(
         label,
         match dt {
             Some(dt) => vec![text(timestamp(dt)), muted(format!("  {}", relative(dt)))],
             None => vec![muted("–")],
         },
+        width,
     )
 }
 

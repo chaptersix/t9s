@@ -3,6 +3,8 @@ use std::time::Duration;
 
 use clap::Parser;
 use color_eyre::eyre::Result;
+use crossterm::execute;
+use crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate};
 use tokio::sync::mpsc;
 
 use t9s::action::Action;
@@ -12,6 +14,7 @@ use t9s::config::Cli;
 use t9s::event::{key_to_action, AppEvent, RawEventHandler};
 use t9s::kinds::operation_effect_spec;
 use t9s::kinds::KindId;
+use t9s::theme::{self, Theme};
 use t9s::widgets;
 use t9s::worker::{CliRequest, CliWorker};
 
@@ -35,6 +38,19 @@ async fn main() -> Result<()> {
 }
 
 async fn run_tui(cli: Cli) -> Result<()> {
+    // Report a bad theme before connecting or touching the screen
+    let named_theme = match cli.theme.as_str() {
+        "auto" => None,
+        "temporal" => Some(theme::TEMPORAL),
+        name => match theme::ghostty::load(name) {
+            Ok(palette) => Some(Theme::from_palette(&palette)),
+            Err(err) => {
+                eprintln!("{err}");
+                std::process::exit(1);
+            }
+        },
+    };
+
     // Connect to Temporal
     let client = GrpcTemporalClient::connect(
         &cli.address,
@@ -92,13 +108,26 @@ async fn run_tui(cli: Cli) -> Result<()> {
     // Set up terminal
     let mut terminal = t9s::tui::init()?;
 
+    // The terminal answers on stdin, so ask before the event handler starts reading it
+    theme::set(
+        named_theme
+            .or_else(|| theme::terminal::query().map(|p| Theme::from_palette(&p)))
+            .unwrap_or(theme::TEMPORAL),
+    );
+
     // Set up event handler
     let mut events = RawEventHandler::new(Duration::from_secs(1));
 
     // Main loop
     loop {
         // Render
-        terminal.draw(|frame| widgets::render(&mut app, frame))?;
+        // Synchronized, so a pane being resized never shows a half-drawn frame
+        execute!(std::io::stdout(), BeginSynchronizedUpdate)?;
+        let drawn = terminal
+            .draw(|frame| widgets::render(&mut app, frame))
+            .map(|_| ());
+        execute!(std::io::stdout(), EndSynchronizedUpdate)?;
+        drawn?;
 
         // Handle events
         tokio::select! {
@@ -173,6 +202,7 @@ async fn run_tui(cli: Cli) -> Result<()> {
                             handle_effects(effects, &cli_handle, &app);
                         }
                     }
+                    AppEvent::Resize => {} // The next loop iteration redraws
                     AppEvent::Tick => {
                         let effects = app.update(Action::Tick);
                         handle_effects(effects, &cli_handle, &app);

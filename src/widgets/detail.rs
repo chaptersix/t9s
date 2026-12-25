@@ -32,7 +32,10 @@ pub fn header(
 
     // Shorten the ID before the status: state is what people glance at
     let status_width: usize = status.iter().map(Span::width).sum();
-    let prefix = format!("{parent} › ");
+    let mut prefix = format!("{parent} › ");
+    if head.width < 60 {
+        prefix.clear(); // The top bar already names the view
+    }
     let room = (head.width as usize).saturating_sub(prefix.chars().count() + status_width + 3);
     let mut left = vec![ui::muted(prefix)];
     left.extend(ui::truncate(Line::from(ui::strong(id)), room).spans);
@@ -47,10 +50,20 @@ pub fn loading(frame: &mut Frame, area: Rect, message: &str) {
     ui::placeholder(frame, inner, message, "");
 }
 
-/// On wide terminals, the summary with two side panels; otherwise one full-width panel.
+/// Arrange the summary and two side panels to suit the pane: side panels stacked
+/// when it is tall, in a row when it is short and wide, and left out when it is narrow.
 pub fn split(area: Rect) -> (Rect, Option<[Rect; 2]>) {
-    if area.width < SPLIT_WIDTH || area.height < 14 {
+    if area.width < SPLIT_WIDTH || area.height < 7 {
         return (area, None);
+    }
+    if area.height < 16 {
+        let [main, top, bottom] = Layout::horizontal([
+            Constraint::Fill(4),
+            Constraint::Fill(3),
+            Constraint::Fill(3),
+        ])
+        .areas(area);
+        return (main, Some([top, bottom]));
     }
     let [main, side] =
         Layout::horizontal([Constraint::Percentage(58), Constraint::Fill(1)]).areas(area);
@@ -65,11 +78,20 @@ pub fn side_panel(
     title: Line<'static>,
     lines: impl Fn(u16) -> Vec<Line<'static>>,
 ) {
-    let lines = lines(area.width.saturating_sub(4));
-    // Borders, title and the blank row beneath it
-    let overflows = lines.len() > area.height.saturating_sub(4) as usize;
-    let more = if overflows { "l for more" } else { "" };
-    let body = ui::titled_panel(frame, area, title, Line::from(ui::muted(more)));
+    let body = ui::titled_panel(frame, area, title, Line::default());
+    let lines = lines(body.width);
+    if lines.len() > body.height as usize {
+        let title_row = Rect {
+            y: body.y.saturating_sub(if area.height >= 9 { 2 } else { 1 }),
+            height: 1,
+            ..body
+        }
+        .intersection(area);
+        frame.render_widget(
+            Line::from(ui::muted("l for more")).right_aligned(),
+            title_row,
+        );
+    }
     for (row, line) in body.rows().zip(lines) {
         frame.render_widget(line, row);
     }

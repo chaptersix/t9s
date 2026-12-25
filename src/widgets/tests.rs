@@ -236,3 +236,40 @@ fn opening_a_workflow_forgets_the_previous_one() {
     app.update(Action::WorkflowDetailLoaded(Box::new(next)));
     assert!(app.selected_workflow.unwrap().input.is_none());
 }
+
+#[test]
+fn narrow_splits_keep_the_essentials() {
+    let mut app = app();
+    let list = draw(&mut app, 36, 14);
+    // Active view, namespace, status glyph and ID all survive; borders don't
+    for expected in ["Workflows", "default", "●", "payment-1"] {
+        assert!(list.contains(expected), "missing {expected:?} in\n{list}");
+    }
+    assert!(!list.contains('╭') && !list.contains("Running"));
+
+    app.view = View::Detail(KindId::WorkflowExecution);
+    app.selected_workflow = Some(detail("payment-1"));
+    let detail = draw(&mut app, 36, 20);
+    assert!(detail.contains("0198c0de-run"), "{detail}");
+}
+
+#[test]
+fn short_wide_splits_put_side_panels_in_a_row() {
+    let mut app = app();
+    app.view = View::Detail(KindId::WorkflowExecution);
+    let screen = draw(&mut app, 150, 12);
+    let titles = screen.lines().find(|l| l.contains("Summary")).unwrap();
+    assert!(titles.contains("Input") && titles.contains("Failure"));
+}
+
+#[test]
+fn paging_follows_the_pane_height() {
+    let mut app = app();
+    app.view = View::Detail(KindId::WorkflowExecution);
+    app.workflow_detail_tab = 2;
+    draw(&mut app, 100, 12);
+    app.update(Action::PageDown);
+    let visible = app.viewport_height.get();
+    assert!(visible < 12);
+    assert_eq!(app.detail_scroll, visible - 1);
+}

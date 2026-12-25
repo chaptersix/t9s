@@ -9,7 +9,11 @@ use crate::kinds::{collection_spec, Column, KindId};
 use crate::theme;
 use crate::widgets::ui;
 
+/// Every list leads with its status column.
+const STATUS: usize = 0;
 const COLUMN_SPACING: u16 = 2;
+/// Below this, status is its glyph alone.
+const GLYPH_STATUS_WIDTH: u16 = 56;
 const MARKER: &str = "▌ ";
 
 pub fn render(app: &mut App, frame: &mut Frame, area: Rect, kind: KindId) {
@@ -30,7 +34,7 @@ pub fn render(app: &mut App, frame: &mut Frame, area: Rect, kind: KindId) {
         title.push(ui::muted("   filter "));
         title.push(Span::styled(
             query.clone(),
-            Style::default().fg(theme::UV_TEXT),
+            Style::default().fg(theme::current().accent_text),
         ));
     }
     let position = match (spec.table_state)(app).selected() {
@@ -84,7 +88,15 @@ pub fn render(app: &mut App, frame: &mut Frame, area: Rect, kind: KindId) {
         width: body.width.saturating_sub(MARKER.chars().count() as u16),
         ..body
     };
-    let widths: Vec<u16> = Layout::horizontal(visible.iter().map(|(_, c)| c.width))
+    let glyph_status = body.width < GLYPH_STATUS_WIDTH;
+    let constraints = visible.iter().map(|(i, column)| {
+        if *i == STATUS && glyph_status {
+            Constraint::Length(1)
+        } else {
+            column.width
+        }
+    });
+    let widths: Vec<u16> = Layout::horizontal(constraints)
         .flex(Flex::Start)
         .spacing(COLUMN_SPACING)
         .split(columns_area)
@@ -92,8 +104,17 @@ pub fn render(app: &mut App, frame: &mut Frame, area: Rect, kind: KindId) {
         .map(|r| r.width)
         .collect();
 
-    let header = Row::new(visible.iter().map(|(_, c)| Cell::from(ui::muted(c.label))));
+    let header = Row::new(visible.iter().map(|(i, column)| {
+        let hidden = *i == STATUS && glyph_status;
+        Cell::from(ui::muted(if hidden { "" } else { column.label }))
+    }));
     let rows = rows.into_iter().map(|mut cells| {
+        if glyph_status {
+            cells[STATUS].spans.truncate(1);
+            if let Some(glyph) = cells[STATUS].spans.first_mut() {
+                glyph.content = glyph.content.trim_end().to_string().into();
+            }
+        }
         Row::new(
             visible
                 .iter()
@@ -109,19 +130,29 @@ pub fn render(app: &mut App, frame: &mut Frame, area: Rect, kind: KindId) {
     });
 
     let table = Table::new(rows, widths.iter().copied().map(Constraint::Length))
-        .header(header)
         .column_spacing(COLUMN_SPACING)
-        .row_highlight_style(Style::default().bg(theme::SELECTION))
-        .highlight_symbol(Span::styled(MARKER, Style::default().fg(theme::UV)))
+        .row_highlight_style(Style::default().bg(theme::current().selection))
+        .highlight_symbol(Span::styled(
+            MARKER,
+            Style::default().fg(theme::current().accent),
+        ))
         .highlight_spacing(HighlightSpacing::Always);
+
+    // Labels are the first thing to give up when only a few rows are left
+    let header_height = if body.height >= 5 { 1 } else { 0 };
+    let table = if header_height > 0 {
+        table.header(header)
+    } else {
+        table
+    };
+    let list = Rect {
+        y: body.y + header_height,
+        height: body.height - header_height,
+        ..body
+    };
+    app.viewport_height.set(list.height);
 
     let state = (spec.table_state)(app);
     frame.render_stateful_widget(table, body, state);
-
-    let list = Rect {
-        y: body.y + 1,
-        height: body.height.saturating_sub(1),
-        ..body
-    };
     ui::scrollbar(frame, list, loaded, state.offset());
 }

@@ -37,18 +37,19 @@ pub fn render(app: &mut App, frame: &mut Frame, area: Rect) {
         ])
     });
     let table = Table::new(rows, [Constraint::Fill(1), Constraint::Length(8)])
-        .style(Style::default().fg(theme::TEXT_DIM))
+        .style(Style::default().fg(theme::current().text_dim))
         .row_highlight_style(
             Style::default()
-                .fg(theme::TEXT)
-                .bg(theme::UV)
+                .fg(theme::current().on(theme::current().accent))
+                .bg(theme::current().accent)
                 .add_modifier(Modifier::BOLD),
         );
     frame.render_stateful_widget(table, list, &mut app.namespace_selector_state);
 
     ui::rule(frame, bottom_rule);
+    let footer = ui::inset(footer);
     frame.render_widget(
-        ui::join_hints(&[("Cancel", "Esc"), ("Switch", "↵")]).right_aligned(),
-        ui::inset(footer),
+        ui::footer_hints(&[("Cancel", "Esc"), ("Switch", "↵")], footer.width),
+        footer,
     );
 }

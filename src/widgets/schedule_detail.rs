@@ -25,12 +25,16 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
 
     let mut lines = ui::field("Schedule ID", &schedule.schedule_id, width);
     lines.extend(ui::field("Workflow type", &schedule.workflow_type, width));
-    lines.push(ui::field_spans("Status", schedule_status(&schedule.state)));
+    lines.extend(ui::field_spans(
+        "Status",
+        schedule_status(&schedule.state),
+        width,
+    ));
     if !schedule.spec_description.is_empty() {
         lines.extend(ui::field("Spec", &schedule.spec_description, width));
     }
     lines.push(Line::default());
-    lines.push(ui::timestamp_field("Next run", schedule.next_run));
+    lines.extend(ui::timestamp_field("Next run", schedule.next_run, width));
     lines.extend(ui::field(
         "Recent runs",
         &schedule.recent_action_count.to_string(),

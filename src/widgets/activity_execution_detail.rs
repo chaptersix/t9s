@@ -73,23 +73,29 @@ fn summary(detail: &ActivityExecutionDetail, width: u16) -> Vec<Line<'static>> {
         lines.extend(ui::field("Deployment", deployment, width));
     }
     lines.push(Line::default());
-    lines.push(ui::field_spans("Status", activity_status(&act.status)));
+    lines.extend(ui::field_spans(
+        "Status",
+        activity_status(&act.status),
+        width,
+    ));
     lines.extend(ui::field("Attempt", &detail.attempt.to_string(), width));
     lines.extend(ui::field("Retry state", &detail.retry_state, width));
     if let Some(message) = &detail.last_failure_message {
         lines.extend(ui::field("Last failure", message, width));
     }
     lines.push(Line::default());
-    lines.push(ui::timestamp_field("Scheduled", act.schedule_time));
-    lines.push(ui::timestamp_field(
+    lines.extend(ui::timestamp_field("Scheduled", act.schedule_time, width));
+    lines.extend(ui::timestamp_field(
         "Last started",
         detail.last_started_time,
+        width,
     ));
-    lines.push(ui::timestamp_field(
+    lines.extend(ui::timestamp_field(
         "Last heartbeat",
         detail.last_heartbeat_time,
+        width,
     ));
-    lines.push(ui::timestamp_field("Closed", act.close_time));
+    lines.extend(ui::timestamp_field("Closed", act.close_time, width));
     lines.push(Line::default());
     lines.push(ui::section("Timeouts"));
     for (label, timeout) in [
@@ -118,7 +124,7 @@ fn io(detail: &ActivityExecutionDetail, width: u16) -> Vec<Line<'static>> {
 
 fn failure_title() -> Line<'static> {
     Line::from(vec![
-        Span::styled("✗ ", Style::default().fg(theme::RED)),
+        Span::styled("✗ ", Style::default().fg(theme::current().red)),
         ui::strong("Failure"),
     ])
 }

@@ -25,14 +25,19 @@ use crate::theme;
 pub fn render(app: &mut App, frame: &mut Frame) {
     let area = frame.area();
     frame.render_widget(
-        Block::default().style(Style::default().bg(theme::CHROME).fg(theme::TEXT)),
+        Block::default().style(
+            Style::default()
+                .bg(theme::current().chrome)
+                .fg(theme::current().text),
+        ),
         area,
     );
 
     let [top, content, bottom] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Fill(1),
-        Constraint::Length(1),
+        // Key hints are worth a row only while there are rows to spare
+        Constraint::Length(if area.height >= 8 { 1 } else { 0 }),
     ])
     .areas(area);
 

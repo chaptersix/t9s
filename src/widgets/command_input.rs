@@ -50,9 +50,13 @@ pub fn render_command_modal(app: &App, frame: &mut Frame, area: Rect) {
             let mut title = ui::text(cmd.description);
             let mut shortcut = ui::muted(format!(":{alias}"));
             if i == selected {
-                frame.render_widget(Block::default().style(Style::default().bg(theme::UV)), area);
-                title = ui::strong(cmd.description);
-                shortcut = ui::text(format!(":{alias}"));
+                frame.render_widget(
+                    Block::default().style(Style::default().bg(theme::current().accent)),
+                    area,
+                );
+                let on_accent = Style::default().fg(theme::current().on(theme::current().accent));
+                title = ui::strong(cmd.description).patch_style(on_accent);
+                shortcut = ui::text(format!(":{alias}")).patch_style(on_accent);
             }
             ui::split_line(
                 frame,
@@ -65,7 +69,7 @@ pub fn render_command_modal(app: &App, frame: &mut Frame, area: Rect) {
     }
 
     ui::rule(frame, bottom_rule);
-    frame.render_widget(ui::join_hints(&hints).right_aligned(), footer);
+    frame.render_widget(ui::footer_hints(&hints, footer.width), footer);
 }
 
 pub fn render_search_modal(app: &App, frame: &mut Frame, area: Rect) {
@@ -95,7 +99,7 @@ pub fn render_search_modal(app: &App, frame: &mut Frame, area: Rect) {
         "Apply"
     };
     frame.render_widget(
-        ui::join_hints(&[("Cancel", "Esc"), (apply, "↵")]).right_aligned(),
+        ui::footer_hints(&[("Cancel", "Esc"), (apply, "↵")], footer.width),
         footer,
     );
 }

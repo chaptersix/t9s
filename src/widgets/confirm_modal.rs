@@ -49,16 +49,16 @@ pub fn render(action: &ConfirmAction, frame: &mut Frame, area: Rect) {
 
     // Red is reserved for what can't be undone
     let color = if is_destructive(confirm.op) {
-        theme::RED
+        theme::current().red
     } else {
-        theme::UV_TEXT
+        theme::current().accent_text
     };
     let mut buttons = ui::key_hint("Keep", "Esc");
     buttons.push(Span::raw("   "));
     buttons.push(Span::styled(
         format!(" {label} ↵ "),
         Style::default()
-            .fg(theme::SURFACE)
+            .fg(theme::current().on(color))
             .bg(color)
             .add_modifier(Modifier::BOLD),
     ));

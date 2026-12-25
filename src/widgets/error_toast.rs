@@ -46,7 +46,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
         .map(|(i, chunk)| {
             let glyph = if i == 0 { "✗ " } else { "  " };
             Line::from(vec![
-                Span::styled(glyph, Style::default().fg(theme::RED)),
+                Span::styled(glyph, Style::default().fg(theme::current().red)),
                 ui::text(chunk),
             ])
         })
@@ -59,8 +59,8 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
                 .padding(Padding::horizontal(1))
-                .style(Style::default().bg(theme::RAISED))
-                .border_style(Style::default().fg(theme::EDGE)),
+                .style(Style::default().bg(theme::current().raised))
+                .border_style(Style::default().fg(theme::current().edge)),
         ),
         toast,
     );

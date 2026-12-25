@@ -59,6 +59,8 @@ pub struct RawEventHandler {
 
 pub enum AppEvent {
     Key(KeyEvent),
+    /// The pane changed size; redraw now rather than at the next tick.
+    Resize,
     Tick,
 }
 
@@ -81,6 +83,11 @@ impl RawEventHandler {
                         match event {
                             Some(Ok(Event::Key(key))) => {
                                 if tx.send(AppEvent::Key(key)).is_err() {
+                                    break;
+                                }
+                            }
+                            Some(Ok(Event::Resize(..))) => {
+                                if tx.send(AppEvent::Resize).is_err() {
                                     break;
                                 }
                             }

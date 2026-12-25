@@ -182,6 +182,8 @@ pub struct App {
     pub detail_scroll: u16,
     /// Furthest useful scroll offset, recorded by the last render.
     pub detail_max_scroll: Cell<u16>,
+    /// Rows of content visible in the last render.
+    pub viewport_height: Cell<u16>,
 
     // Input
     pub input_buffer: String,
@@ -243,6 +245,7 @@ impl App {
             namespace_selector_state: TableState::default(),
             detail_scroll: 0,
             detail_max_scroll: Cell::new(0),
+            viewport_height: Cell::new(20),
 
             input_buffer: String::new(),
             palette_index: 0,
@@ -1557,7 +1560,8 @@ impl App {
     }
 
     fn page_height(&self) -> usize {
-        20 // approximate; could be made dynamic
+        // Keep one row of context across the jump
+        self.viewport_height.get().saturating_sub(1).max(1) as usize
     }
 }
 
