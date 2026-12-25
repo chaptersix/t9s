@@ -79,7 +79,8 @@ t9s --theme ./my-theme                # a Ghostty theme file
 t9s --theme temporal                  # Temporal's brand colours
 ```
 
-If the terminal doesn't report its colours, t9s uses `temporal`.
+If the terminal doesn't report its colours, t9s uses `temporal`. It doesn't ask on Windows, so
+that's the default there.
 
 ## Splits
 

@@ -36,7 +36,10 @@ async fn main() -> Result<()> {
     run_tui(cli).await
 }
 
-async fn run_tui(cli: Cli) -> Result<()> {
+async fn run_tui(mut cli: Cli) -> Result<()> {
+    // An empty T9S_THEME means unset
+    cli.theme = cli.theme.filter(|name| !name.is_empty());
+
     // Report a bad --theme before connecting or touching the screen
     if let Some(Err(err)) = cli.theme.as_deref().map(|name| theme::resolve(name, None)) {
         eprintln!("{err}");
