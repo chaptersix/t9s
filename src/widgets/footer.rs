@@ -1,97 +1,77 @@
 use ratatui::layout::Rect;
-use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
 use crate::app::{App, InputMode, View};
-use crate::kinds::{kind_spec, KindId};
-use crate::theme;
+use crate::kinds::{detail_tabs_for_kind, kind_spec, KindId};
+use crate::widgets::ui;
 
 pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     let hints = match app.input_mode {
-        InputMode::Command => vec![hint("Esc", "cancel"), hint("Enter", "execute")],
-        InputMode::Search => vec![hint("Esc", "cancel"), hint("Enter", "apply")],
-        InputMode::PendingG => vec![hint("g", "top")],
-        InputMode::Normal => match app.view {
-            View::Collection(kind) => build_collection_hints(kind),
-            View::Detail(KindId::WorkflowExecution) => {
-                build_detail_hints(KindId::WorkflowExecution)
-            }
-            View::Detail(kind) => build_detail_hints(kind),
-        },
+        // Modals carry their own hints
+        InputMode::Command | InputMode::Search => return,
+        InputMode::PendingG => vec![hint("g", "top"), hint("Esc", "cancel")],
+        InputMode::Normal => view_hints(&app.view),
     };
 
-    let mut spans: Vec<Span> = vec![Span::raw(" ")];
-    for (i, (key, desc)) in hints.iter().enumerate() {
-        if i > 0 {
-            spans.push(Span::styled("  ", Style::default()));
-        }
-        spans.push(Span::styled(
-            key.as_str(),
-            Style::default().fg(theme::PURPLE),
-        ));
-        spans.push(Span::styled(
-            format!(":{}", desc),
-            Style::default().fg(theme::TEXT_MUTED),
-        ));
-    }
+    // Help stays pinned to the right, so every other key is still one step away
+    // when a narrow terminal drops hints from the end.
+    let help = Line::from(render_hint(&hint("?", "help")));
+    let room = (area.width as usize).saturating_sub(help.width() + 3);
 
-    if matches!(app.view, View::Collection(KindId::ActivityExecution)) {
-        if let Some(count) = app.activity_count {
-            spans.push(Span::raw("  "));
-            spans.push(Span::styled(
-                format!("[{} activities]", count),
-                Style::default().fg(theme::TEXT_MUTED),
-            ));
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    let mut used = 0;
+    for h in &hints {
+        let gap = if spans.is_empty() { 0 } else { 3 };
+        let parts = render_hint(h);
+        let width: usize = parts.iter().map(Span::width).sum();
+        if used + gap + width > room {
+            break;
         }
+        spans.push(Span::raw(" ".repeat(gap)));
+        spans.extend(parts);
+        used += gap + width;
     }
-
-    let line = Line::from(spans);
-    let widget = Paragraph::new(line).style(Style::default().bg(theme::BG_SURFACE));
-    frame.render_widget(widget, area);
+    ui::split_line(frame, area, Line::from(spans), help);
 }
 
 fn hint(key: &str, desc: &str) -> (String, String) {
     (key.to_string(), desc.to_string())
 }
 
-fn build_collection_hints(kind: KindId) -> Vec<(String, String)> {
-    let mut hints = vec![
-        hint("j/k", "nav"),
-        hint("Enter", "select"),
-        hint("/", "search"),
-        hint(":", "cmd"),
-    ];
-    hints.extend(operation_hints(kind));
+fn render_hint((key, desc): &(String, String)) -> Vec<Span<'static>> {
+    vec![ui::dim(key.clone()), ui::muted(format!(" {desc}"))]
+}
+
+fn view_hints(view: &View) -> Vec<(String, String)> {
+    let kind = match view {
+        View::Collection(kind) | View::Detail(kind) => *kind,
+    };
+    let mut hints = match view {
+        View::Collection(_) => vec![
+            hint("↵", "open"),
+            hint("/", "filter"),
+            hint(":", "commands"),
+        ],
+        View::Detail(_) => {
+            let mut hints = vec![hint("Esc", "back")];
+            if detail_tabs_for_kind(kind).is_some() {
+                hints.push(hint("h/l", "tabs"));
+            }
+            hints.push(hint("j/k", "scroll"));
+            hints
+        }
+    };
+    hints.extend(kind_spec(kind).operations.iter().map(|op| {
+        // "Cancel workflow" -> "cancel": the view already says what it applies to
+        let verb = op.label.split_whitespace().next().unwrap_or(op.label);
+        hint(&op.key.to_string(), &verb.to_lowercase())
+    }));
     if kind == KindId::Schedule {
         hints.push(hint("w", "workflows"));
     }
-    hints.push(hint("?", "help"));
-    hints.push(hint("q", "quit"));
-    hints
-}
-
-fn build_detail_hints(kind: KindId) -> Vec<(String, String)> {
-    let mut hints = vec![hint("j/k", "scroll"), hint("Esc", "back")];
-    if kind == KindId::WorkflowExecution {
-        hints.insert(0, hint("h/l", "tabs"));
-        hints.insert(1, hint("a", "activities"));
-    } else if kind == KindId::ActivityExecution {
-        hints.insert(0, hint("h/l", "tabs"));
+    if matches!(view, View::Collection(_)) {
+        hints.push(hint("q", "quit"));
     }
-    hints.extend(operation_hints(kind));
-    if kind == KindId::Schedule {
-        hints.push(hint("w", "workflows"));
-    }
-    hints.push(hint("?", "help"));
     hints
-}
-
-fn operation_hints(kind: KindId) -> Vec<(String, String)> {
-    kind_spec(kind)
-        .operations
-        .iter()
-        .map(|op| (op.key.to_string(), op.label.to_string()))
-        .collect()
 }

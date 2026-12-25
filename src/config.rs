@@ -28,6 +28,11 @@ pub struct Cli {
     #[arg(long, default_value = "3")]
     pub poll_interval: u64,
 
+    /// Colours: "auto" to match the terminal, "temporal", or a Ghostty theme name or file.
+    /// Defaults to the last `:theme` choice, or "auto"
+    #[arg(long, env = "T9S_THEME")]
+    pub theme: Option<String>,
+
     /// Log file path
     #[arg(long, env = "T9S_LOG_FILE")]
     pub log_file: Option<String>,

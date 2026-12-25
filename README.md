@@ -55,7 +55,37 @@ t9s --address temporal.example.com:7233 --tls-cert client.pem --tls-key client-k
 | `TEMPORAL_API_KEY` | API key for Temporal Cloud | |
 | `TEMPORAL_TLS_CERT` | Path to TLS client certificate | |
 | `TEMPORAL_TLS_KEY` | Path to TLS client key | |
+| `T9S_THEME` | Colours, see [Themes](#themes) | last `:theme` choice, or `auto` |
 | `T9S_LOG_FILE` | Path to log file | |
+
+## Themes
+
+By default t9s matches your terminal: it asks for the active palette at startup, so it
+follows whichever theme you use in Ghostty, Rex, or any other terminal that reports its
+colours (OSC 4/10/11). Restart t9s after switching themes.
+
+`:theme` opens a picker that previews each theme on the running app as you move or type;
+`Enter` keeps it, `Esc` puts the old one back. It lists a few popular themes that come with
+t9s, plus any Ghostty themes on your machine. The choice is remembered in `theme` in t9s's
+config directory (`~/.config/t9s` on Linux, `~/Library/Application Support/t9s` on macOS);
+choose "Match terminal" to go back to the default.
+
+`:theme <name>`, `--theme` and `T9S_THEME` choose one directly. The last two win over the
+remembered choice:
+
+```bash
+t9s --theme "Catppuccin Mocha"        # a theme by name, as listed by :theme
+t9s --theme ./my-theme                # a Ghostty theme file
+t9s --theme temporal                  # Temporal's brand colours
+```
+
+If the terminal doesn't report its colours, t9s uses `temporal`.
+
+## Splits
+
+The layout adapts to the pane. Narrow panes shrink statuses to their symbol and hide
+less important columns; short, wide ones place input and output beside the summary; very small ones
+drop borders and key hints to leave room for data.
 
 ## Keybindings
 
@@ -76,8 +106,9 @@ t9s --address temporal.example.com:7233 --tls-cert client.pem --tls-key client-k
 |-----|--------|
 | `1` | Workflows |
 | `2` | Schedules |
-| `:` | Command mode |
-| `/` | Search |
+| `3` | Activities (if the server supports them) |
+| `:` | Command palette (`Up`/`Down` to select, `Tab` to complete) |
+| `/` | Filter |
 | `?` | Help |
 | `q` | Quit |
 
@@ -87,6 +118,7 @@ t9s --address temporal.example.com:7233 --tls-cert client.pem --tls-key client-k
 | `:wf` | Switch to workflows |
 | `:sch` | Switch to schedules |
 | `:ns <name>` | Switch namespace |
+| `:theme` | Pick a theme, previewed as you go (`:theme <name>` to set one directly) |
 | `:signal <name> [json]` | Signal selected workflow |
 | `:open <uri>` | Open a deep link URI |
 | `:q` | Quit |
@@ -138,8 +170,12 @@ src/
 ├── domain/            # Domain types (Workflow, Schedule, Namespace, etc.)
 ├── kinds/             # Kind registry and capability specs
 ├── nav/               # Deep-link location parsing/formatting
-├── widgets/           # Ratatui widgets (status bar, tables, overlays)
+├── theme.rs           # Colours, derived from the active theme
+├── theme/             # Theme sources: terminal query, Ghostty files, picker
+├── widgets/           # Ratatui widgets (top bar, panels, overlays)
+│   ├── ui.rs          # Shared building blocks: panels, modals, fields, time
 │   ├── collection.rs  # Generic collection view
+│   ├── detail.rs      # Layout shared by the detail views
 ├── input/             # Command definitions and parsing
 └── proto/             # Generated protobuf code
 ```

@@ -4,7 +4,7 @@ use crossterm::event::{Event, EventStream, KeyCode, KeyEvent, KeyModifiers};
 use futures::StreamExt;
 use tokio::sync::mpsc;
 
-use crate::action::Action;
+use crate::action::{Action, ViewType};
 use crate::app::{InputMode, Overlay, View};
 use crate::kinds::{operation_for_key, KindId};
 
@@ -59,6 +59,8 @@ pub struct RawEventHandler {
 
 pub enum AppEvent {
     Key(KeyEvent),
+    /// The pane changed size; redraw now rather than at the next tick.
+    Resize,
     Tick,
 }
 
@@ -81,6 +83,11 @@ impl RawEventHandler {
                         match event {
                             Some(Ok(Event::Key(key))) => {
                                 if tx.send(AppEvent::Key(key)).is_err() {
+                                    break;
+                                }
+                            }
+                            Some(Ok(Event::Resize(..))) => {
+                                if tx.send(AppEvent::Resize).is_err() {
                                     break;
                                 }
                             }
@@ -134,7 +141,42 @@ pub fn key_to_action(
                 _ => None,
             };
         }
+        Overlay::ThemePicker => {
+            let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+            return match key.code {
+                KeyCode::Esc => Some(Action::CloseOverlay),
+                KeyCode::Enter => Some(Action::ApplyTheme),
+                KeyCode::Down => Some(Action::PaletteNext),
+                KeyCode::Up => Some(Action::PalettePrev),
+                KeyCode::Char('c') if ctrl => Some(Action::CloseOverlay),
+                KeyCode::Char('n') if ctrl => Some(Action::PaletteNext),
+                KeyCode::Char('p') if ctrl => Some(Action::PalettePrev),
+                KeyCode::Char('u') if ctrl => Some(Action::UpdateInputBuffer(String::new())),
+                KeyCode::Char(_) if ctrl => None,
+                KeyCode::Backspace => {
+                    let mut buf = input_buffer.to_string();
+                    buf.pop();
+                    Some(Action::UpdateInputBuffer(buf))
+                }
+                KeyCode::Char(c) => Some(Action::UpdateInputBuffer(format!("{input_buffer}{c}"))),
+                _ => None,
+            };
+        }
         Overlay::None => {}
+    }
+
+    // Ctrl chords aren't text, so keep them out of the input buffer
+    if matches!(input_mode, InputMode::Command | InputMode::Search)
+        && key.modifiers.contains(KeyModifiers::CONTROL)
+    {
+        let palette = *input_mode == InputMode::Command;
+        return match key.code {
+            KeyCode::Char('c') => Some(Action::CloseOverlay),
+            KeyCode::Char('u') => Some(Action::UpdateInputBuffer(String::new())),
+            KeyCode::Char('n') if palette => Some(Action::PaletteNext),
+            KeyCode::Char('p') if palette => Some(Action::PalettePrev),
+            _ => None,
+        };
     }
 
     // Handle input mode keys
@@ -143,17 +185,9 @@ pub fn key_to_action(
             return match key.code {
                 KeyCode::Esc => Some(Action::CloseOverlay),
                 KeyCode::Enter => Some(Action::SubmitCommandInput(input_buffer.to_string())),
-                KeyCode::Tab => {
-                    // Tab completion: fill with first matching command
-                    let input_cmd = input_buffer.split_whitespace().next().unwrap_or("");
-                    let matches = crate::input::commands::matching_commands(input_cmd);
-                    if let Some(cmd) = matches.first() {
-                        let completed = format!("{} ", cmd.name);
-                        Some(Action::UpdateInputBuffer(completed))
-                    } else {
-                        None
-                    }
-                }
+                KeyCode::Tab => Some(Action::PaletteComplete),
+                KeyCode::Down => Some(Action::PaletteNext),
+                KeyCode::Up => Some(Action::PalettePrev),
                 KeyCode::Backspace => {
                     let mut buf = input_buffer.to_string();
                     buf.pop();
@@ -187,7 +221,7 @@ pub fn key_to_action(
         InputMode::PendingG => {
             return match key.code {
                 KeyCode::Char('g') => Some(Action::NavigateTop),
-                _ => Some(Action::Back), // Cancel the pending chord
+                _ => Some(Action::CloseOverlay), // Cancel the pending chord
             };
         }
         InputMode::Normal => {}
@@ -208,6 +242,9 @@ pub fn key_to_action(
     match key.code {
         // Global
         KeyCode::Char('q') => Some(Action::Quit),
+        KeyCode::Char('1') => Some(Action::SwitchView(ViewType::Workflows)),
+        KeyCode::Char('2') => Some(Action::SwitchView(ViewType::Schedules)),
+        KeyCode::Char('3') => Some(Action::SwitchView(ViewType::Activities)),
         KeyCode::Char(':') => Some(Action::OpenCommandInput),
         KeyCode::Char('/') if matches!(view, View::Collection(_)) => Some(Action::OpenSearch),
         KeyCode::Char('?') => Some(Action::ToggleHelp),

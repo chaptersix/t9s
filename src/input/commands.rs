@@ -2,49 +2,64 @@ pub struct CommandDef {
     pub name: &'static str,
     pub aliases: &'static [&'static str],
     pub description: &'static str,
+    /// Set when the command can't run without arguments.
+    pub usage: Option<&'static str>,
 }
 
 pub static COMMANDS: &[CommandDef] = &[
     CommandDef {
         name: "workflows",
         aliases: &["wf"],
-        description: "Switch to workflows view",
+        description: "Workflows",
+        usage: None,
     },
     CommandDef {
         name: "schedules",
         aliases: &["sch"],
-        description: "Switch to schedules view",
+        description: "Schedules",
+        usage: None,
     },
     CommandDef {
         name: "activities",
         aliases: &["act"],
-        description: "Switch to activities view",
+        description: "Activities",
+        usage: None,
     },
     CommandDef {
         name: "namespace",
         aliases: &["ns"],
-        description: "Switch namespace (e.g. :ns production)",
+        description: "Switch namespace",
+        usage: None,
+    },
+    CommandDef {
+        name: "theme",
+        aliases: &["th"],
+        description: "Change theme",
+        usage: None,
     },
     CommandDef {
         name: "signal",
         aliases: &["sig"],
-        description: "Signal workflow (e.g. :signal my-signal {\"key\":\"val\"})",
+        description: "Signal workflow…",
+        usage: Some("signal <name> [json], e.g. :signal approve {\"ok\":true}"),
     },
     CommandDef {
         name: "open",
         aliases: &["goto"],
-        description:
-            "Open a deep link URI (e.g. :open temporal://tui/namespaces/default/workflows)",
+        description: "Open deep link…",
+        usage: Some("open <uri>, e.g. :open temporal://tui/namespaces/default/workflows"),
     },
     CommandDef {
         name: "quit",
         aliases: &["q"],
         description: "Quit t9s",
+        usage: None,
     },
     CommandDef {
         name: "help",
         aliases: &["h"],
-        description: "Show help",
+        description: "Keyboard shortcuts",
+        usage: None,
     },
 ];
 
@@ -57,6 +72,15 @@ pub fn matching_commands(input: &str) -> Vec<&'static CommandDef> {
                 || cmd.aliases.iter().any(|a| a.starts_with(&input_lower))
         })
         .collect()
+}
+
+/// Commands the palette lists for `input`: none once arguments are being typed.
+pub fn palette_matches(input: &str) -> Vec<&'static CommandDef> {
+    if input.contains(' ') {
+        vec![]
+    } else {
+        matching_commands(input)
+    }
 }
 
 #[cfg(test)]

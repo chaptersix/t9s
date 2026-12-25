@@ -1,154 +1,78 @@
 use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
-use crate::app::{App, ConnectionStatus};
-use crate::kinds::KindId;
-use crate::nav::{ActivitiesRoute, RouteSegment, SchedulesRoute, WorkflowsRoute};
+use crate::app::{App, ConnectionStatus, View};
+use crate::kinds::{registry, KindId};
 use crate::theme;
+use crate::widgets::ui;
 
 pub fn render(app: &App, frame: &mut Frame, area: Rect) {
-    let mut left_spans: Vec<Span> = vec![
-        Span::styled(
-            " t9s ",
-            Style::default()
-                .fg(theme::PURPLE)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled("| ", Style::default().fg(theme::TEXT_MUTED)),
-    ];
+    let status = status(app, area.width as usize / 2);
+    let mut left = tabs(app, true);
+    if left.width() + status.width() + 2 > area.width as usize {
+        left = tabs(app, false);
+    }
+    ui::split_line(frame, area, left, status);
+}
 
-    let location = app.location();
-    let mut active_query = None;
-    if let Some(segment) = location.leaf() {
-        match segment {
-            RouteSegment::Workflows(route) => {
-                active_query = app.search_query_for_kind(KindId::WorkflowExecution);
-                left_spans.push(Span::styled(
-                    "Workflows",
-                    Style::default()
-                        .fg(theme::TEXT)
-                        .add_modifier(Modifier::BOLD),
-                ));
-                if let WorkflowsRoute::Detail { workflow_id, .. }
-                | WorkflowsRoute::Activities { workflow_id, .. } = route
-                {
-                    left_spans.push(Span::styled(" > ", Style::default().fg(theme::TEXT_MUTED)));
-                    left_spans.push(Span::styled(
-                        workflow_id,
-                        Style::default().fg(theme::TEXT_DIM),
-                    ));
-                }
-            }
-            RouteSegment::Schedules(route) => {
-                active_query = app.search_query_for_kind(KindId::Schedule);
-                left_spans.push(Span::styled(
-                    "Schedules",
-                    Style::default()
-                        .fg(theme::TEXT)
-                        .add_modifier(Modifier::BOLD),
-                ));
-                if let SchedulesRoute::Detail { schedule_id }
-                | SchedulesRoute::Workflows { schedule_id, .. } = route
-                {
-                    left_spans.push(Span::styled(" > ", Style::default().fg(theme::TEXT_MUTED)));
-                    left_spans.push(Span::styled(
-                        schedule_id,
-                        Style::default().fg(theme::TEXT_DIM),
-                    ));
-                }
-            }
-            RouteSegment::Activities(route) => {
-                active_query = app.search_query_for_kind(KindId::ActivityExecution);
-                left_spans.push(Span::styled(
-                    "Activities",
-                    Style::default()
-                        .fg(theme::TEXT)
-                        .add_modifier(Modifier::BOLD),
-                ));
-                if let ActivitiesRoute::Detail { activity_id, .. } = route {
-                    left_spans.push(Span::styled(" > ", Style::default().fg(theme::TEXT_MUTED)));
-                    left_spans.push(Span::styled(
-                        activity_id,
-                        Style::default().fg(theme::TEXT_DIM),
-                    ));
-                }
+/// The view switcher. In short form only the active view keeps its name.
+fn tabs(app: &App, full: bool) -> Line<'static> {
+    let (View::Collection(current) | View::Detail(current)) = app.view;
+    let mut spans = Vec::new();
+    if full {
+        spans.push(ui::strong("t9s"));
+        spans.push(Span::raw("  "));
+    }
+    for (i, spec) in registry().iter().enumerate() {
+        if spec.id == KindId::ActivityExecution && !app.activities_supported {
+            continue;
+        }
+        let key = i + 1;
+        if spec.id == current {
+            let pill = Style::default().bg(theme::current().raised);
+            spans.push(ui::muted(format!(" {key} ")).patch_style(pill));
+            spans.push(ui::strong(format!("{} ", spec.label)).patch_style(pill));
+        } else {
+            spans.push(ui::muted(format!(" {key} ")));
+            if full {
+                spans.push(ui::dim(format!("{} ", spec.label)));
             }
         }
     }
+    Line::from(spans)
+}
 
-    // Active search indicator
-    if let Some(ref query) = active_query {
-        left_spans.push(Span::styled("  /", Style::default().fg(theme::GREEN)));
-        left_spans.push(Span::styled(
-            query.as_str(),
-            Style::default().fg(theme::TEXT),
-        ));
-    }
-
-    // Build right-aligned status spans
-    let mut right_spans: Vec<Span> = Vec::new();
-
-    let connection_indicator = match &app.connection_status {
-        ConnectionStatus::Connected => {
-            Span::styled("● Connected", Style::default().fg(theme::GREEN))
-        }
+/// Silent when all is well: a dot and the namespace. Words appear only when something is off.
+fn status(app: &App, max_width: usize) -> Line<'static> {
+    let (dot, color, mut note) = match &app.connection_status {
+        ConnectionStatus::Connected => ("●", theme::current().green, None),
         ConnectionStatus::Connecting => {
-            Span::styled("◌ Connecting...", Style::default().fg(theme::YELLOW))
+            ("◌", theme::current().yellow, Some("connecting".to_string()))
         }
-        ConnectionStatus::Disconnected => {
-            Span::styled("○ Disconnected", Style::default().fg(theme::TEXT_MUTED))
-        }
-        ConnectionStatus::Error(msg) => {
-            Span::styled(format!("✗ {}", msg), Style::default().fg(theme::RED))
-        }
+        ConnectionStatus::Disconnected => (
+            "○",
+            theme::current().text_muted,
+            Some("disconnected".to_string()),
+        ),
+        ConnectionStatus::Error(_) => (
+            "●",
+            theme::current().red,
+            Some("connection error".to_string()),
+        ),
     };
-    right_spans.push(connection_indicator);
-
-    right_spans.push(Span::styled(
-        format!("  ns:{}", app.namespace),
-        Style::default().fg(theme::PURPLE),
-    ));
-
     if !app.polling_enabled {
-        right_spans.push(Span::styled(
-            "  ⏸ paused",
-            Style::default().fg(theme::YELLOW),
-        ));
+        note = Some("paused".to_string());
     } else if app.error_count > 0 {
-        right_spans.push(Span::styled(
-            format!("  ↻ backoff {}s", app.polling_interval.as_secs()),
-            Style::default().fg(theme::YELLOW),
-        ));
-    } else {
-        right_spans.push(Span::styled(
-            "  ↻ polling",
-            Style::default().fg(theme::TEXT_MUTED),
-        ));
+        note = Some(format!("retry every {}s", app.polling_interval.as_secs()));
     }
 
-    if let Some(count) = app.workflow_count {
-        right_spans.push(Span::styled(
-            format!("  [{} workflows]", count),
-            Style::default().fg(theme::TEXT_MUTED),
-        ));
+    let mut spans = Vec::new();
+    if let Some(note) = note {
+        spans.push(ui::muted(format!("{note}   ")));
     }
-
-    right_spans.push(Span::raw(" "));
-
-    // Calculate widths and fill gap with spaces
-    let left_width: usize = left_spans.iter().map(|s| s.width()).sum();
-    let right_width: usize = right_spans.iter().map(|s| s.width()).sum();
-    let total_width = area.width as usize;
-    let gap = total_width.saturating_sub(left_width + right_width);
-
-    let mut spans = left_spans;
-    spans.push(Span::raw(" ".repeat(gap)));
-    spans.extend(right_spans);
-
-    let line = Line::from(spans);
-    let widget = Paragraph::new(line).style(Style::default().bg(theme::BG_BAR));
-    frame.render_widget(widget, area);
+    spans.push(Span::styled(format!("{dot} "), Style::default().fg(color)));
+    spans.push(ui::dim(app.namespace.clone()));
+    ui::truncate(Line::from(spans), max_width)
 }

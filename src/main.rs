@@ -1,18 +1,20 @@
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use clap::Parser;
 use color_eyre::eyre::Result;
-use ratatui::layout::{Constraint, Layout};
+use crossterm::execute;
+use crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate};
 use tokio::sync::mpsc;
 
 use t9s::action::Action;
-use t9s::app::{App, ConfirmAction, Effect, InputMode, Overlay, View};
+use t9s::app::{App, ConfirmAction, Effect, Overlay};
 use t9s::client::GrpcTemporalClient;
 use t9s::config::Cli;
 use t9s::event::{key_to_action, AppEvent, RawEventHandler};
+use t9s::kinds::operation_effect_spec;
 use t9s::kinds::KindId;
-use t9s::kinds::{detail_spec, operation_effect_spec};
+use t9s::theme::{self, Theme};
 use t9s::widgets;
 use t9s::worker::{CliRequest, CliWorker};
 
@@ -36,6 +38,12 @@ async fn main() -> Result<()> {
 }
 
 async fn run_tui(cli: Cli) -> Result<()> {
+    // Report a bad --theme before connecting or touching the screen
+    if let Some(Err(err)) = cli.theme.as_deref().map(|name| theme::resolve(name, None)) {
+        eprintln!("{err}");
+        std::process::exit(1);
+    }
+
     // Connect to Temporal
     let client = GrpcTemporalClient::connect(
         &cli.address,
@@ -93,13 +101,33 @@ async fn run_tui(cli: Cli) -> Result<()> {
     // Set up terminal
     let mut terminal = t9s::tui::init()?;
 
+    // The terminal answers on stdin, so ask before the event handler starts reading it.
+    // Needed even with a named theme, for the picker's "Match terminal".
+    app.terminal_theme = theme::terminal::query().map(|palette| Theme::from_palette(&palette));
+    app.theme_setting = cli
+        .theme
+        .or_else(theme::load_saved)
+        .unwrap_or_else(|| "auto".to_string());
+    let active = theme::resolve(&app.theme_setting, app.terminal_theme).or_else(|_| {
+        // A saved theme can disappear, which shouldn't stop t9s from starting
+        app.theme_setting = "auto".to_string();
+        theme::resolve("auto", app.terminal_theme)
+    });
+    theme::set(active.unwrap_or(theme::TEMPORAL));
+
     // Set up event handler
     let mut events = RawEventHandler::new(Duration::from_secs(1));
 
     // Main loop
     loop {
         // Render
-        terminal.draw(|frame| render(&mut app, frame))?;
+        // Synchronized, so a pane being resized never shows a half-drawn frame
+        execute!(std::io::stdout(), BeginSynchronizedUpdate)?;
+        let drawn = terminal
+            .draw(|frame| widgets::render(&mut app, frame))
+            .map(|_| ());
+        execute!(std::io::stdout(), EndSynchronizedUpdate)?;
+        drawn?;
 
         // Handle events
         tokio::select! {
@@ -119,7 +147,7 @@ async fn run_tui(cli: Cli) -> Result<()> {
                                         .unwrap_or_default(),
                                     };
                                     app.overlay = Overlay::None;
-                                    handle_effects(effects, &cli_handle, &app);
+                                    handle_effects(effects, &cli_handle, &mut app);
                                     continue;
                                 }
                                 crossterm::event::KeyCode::Char('n') | crossterm::event::KeyCode::Esc => {
@@ -146,7 +174,7 @@ async fn run_tui(cli: Cli) -> Result<()> {
                                         if let Some(ns) = app.namespaces.get(idx) {
                                             let ns_name = ns.name.clone();
                                             let effects = app.update(Action::SwitchNamespace(ns_name));
-                                            handle_effects(effects, &cli_handle, &app);
+                                            handle_effects(effects, &cli_handle, &mut app);
                                         }
                                     }
                                     continue;
@@ -171,18 +199,19 @@ async fn run_tui(cli: Cli) -> Result<()> {
                             &app.input_buffer,
                         ) {
                             let effects = app.update(action);
-                            handle_effects(effects, &cli_handle, &app);
+                            handle_effects(effects, &cli_handle, &mut app);
                         }
                     }
+                    AppEvent::Resize => {} // The next loop iteration redraws
                     AppEvent::Tick => {
                         let effects = app.update(Action::Tick);
-                        handle_effects(effects, &cli_handle, &app);
+                        handle_effects(effects, &cli_handle, &mut app);
                     }
                 }
             }
             Some(action) = action_rx.recv() => {
                 let effects = app.update(action);
-                handle_effects(effects, &cli_handle, &app);
+                handle_effects(effects, &cli_handle, &mut app);
             }
         }
 
@@ -197,95 +226,7 @@ async fn run_tui(cli: Cli) -> Result<()> {
     Ok(())
 }
 
-fn render(app: &mut App, frame: &mut ratatui::Frame) {
-    let area = frame.area();
-
-    // Dark navy background
-    frame.render_widget(
-        ratatui::widgets::Block::default()
-            .style(ratatui::style::Style::default().bg(t9s::theme::BG_DARK)),
-        area,
-    );
-
-    let layout = Layout::vertical([
-        Constraint::Length(1), // Tab bar
-        Constraint::Fill(1),   // Content
-        Constraint::Length(1), // Footer
-    ])
-    .split(area);
-
-    // Tab bar
-    widgets::tab_bar::render(app, frame, layout[0]);
-
-    // Content area
-    let content_area = layout[1];
-    match app.view {
-        View::Collection(t9s::kinds::KindId::WorkflowExecution) => {
-            widgets::collection::render_kind_collection(
-                app,
-                frame,
-                content_area,
-                t9s::kinds::KindId::WorkflowExecution,
-            )
-        }
-        View::Detail(t9s::kinds::KindId::WorkflowExecution) => {
-            if let Some(spec) = detail_spec(t9s::kinds::KindId::WorkflowExecution) {
-                (spec.render)(app, frame, content_area);
-            }
-        }
-        View::Collection(t9s::kinds::KindId::Schedule) => {
-            widgets::collection::render_kind_collection(
-                app,
-                frame,
-                content_area,
-                t9s::kinds::KindId::Schedule,
-            )
-        }
-        View::Detail(t9s::kinds::KindId::Schedule) => {
-            if let Some(spec) = detail_spec(t9s::kinds::KindId::Schedule) {
-                (spec.render)(app, frame, content_area);
-            }
-        }
-        View::Collection(t9s::kinds::KindId::ActivityExecution) => {
-            widgets::collection::render_kind_collection(
-                app,
-                frame,
-                content_area,
-                t9s::kinds::KindId::ActivityExecution,
-            )
-        }
-        View::Detail(t9s::kinds::KindId::ActivityExecution) => {
-            if let Some(spec) = detail_spec(t9s::kinds::KindId::ActivityExecution) {
-                (spec.render)(app, frame, content_area);
-            }
-        }
-    }
-
-    // Footer
-    widgets::footer::render(app, frame, layout[2]);
-
-    // Overlays
-    match &app.overlay {
-        Overlay::Help => widgets::help_overlay::render(&app.view, frame, area),
-        Overlay::Confirm(action) => widgets::confirm_modal::render(action, frame, area),
-        Overlay::NamespaceSelector => {
-            widgets::namespace_selector::render(app, frame, area);
-        }
-        Overlay::None => {}
-    }
-
-    // Input mode overlays
-    match app.input_mode {
-        InputMode::Command => widgets::command_input::render_command_modal(app, frame, area),
-        InputMode::Search => widgets::command_input::render_search_modal(app, frame, area),
-        _ => {}
-    }
-
-    // Error toast
-    widgets::error_toast::render(app, frame, area);
-}
-
-fn handle_effects(effects: Vec<Effect>, cli_handle: &t9s::worker::CliHandle, app: &App) {
+fn handle_effects(effects: Vec<Effect>, cli_handle: &t9s::worker::CliHandle, app: &mut App) {
     for effect in effects {
         match effect {
             Effect::LoadWorkflows => {
@@ -451,6 +392,14 @@ fn handle_effects(effects: Vec<Effect>, cli_handle: &t9s::worker::CliHandle, app
                     signal_name,
                     input,
                 });
+            }
+            Effect::SaveTheme(setting) => {
+                if let Err(err) = theme::save(&setting) {
+                    app.last_error = Some((
+                        format!("theme applied, but not saved for next time: {err}"),
+                        Instant::now(),
+                    ));
+                }
             }
             Effect::Quit => {}
         }

@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -5,11 +6,14 @@ use ratatui::widgets::TableState;
 
 use crate::action::{Action, ViewType};
 use crate::domain::*;
+use crate::input::commands::palette_matches;
 use crate::kinds::{detail_tab_count, operation_effect_spec, operation_spec, KindId, OperationId};
 use crate::nav::{
     parse_deep_link, ActivitiesRoute, Location, RouteSegment, SchedulesRoute, UriError,
     WorkflowsRoute,
 };
+use crate::theme::picker::ThemePicker;
+use crate::theme::{self, Theme};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum View {
@@ -30,6 +34,7 @@ pub enum Overlay {
     None,
     Help,
     NamespaceSelector,
+    ThemePicker,
     Confirm(ConfirmAction),
 }
 
@@ -133,6 +138,7 @@ pub enum Effect {
         namespace: String,
     },
     SignalWorkflow(String, Option<String>, String, Option<String>),
+    SaveTheme(String),
     Quit,
 }
 
@@ -176,11 +182,23 @@ pub struct App {
     // Namespace selector
     pub namespace_selector_state: TableState,
 
+    // Theme
+    /// The active setting, as `--theme` takes it.
+    pub theme_setting: String,
+    /// Built from the palette the terminal reported at startup.
+    pub terminal_theme: Option<Theme>,
+    pub theme_picker: Option<ThemePicker>,
+
     // Detail scroll
     pub detail_scroll: u16,
+    /// Furthest useful scroll offset, recorded by the last render.
+    pub detail_max_scroll: Cell<u16>,
+    /// Rows of content visible in the last render.
+    pub viewport_height: Cell<u16>,
 
     // Input
     pub input_buffer: String,
+    pub palette_index: usize,
     pub search_queries: HashMap<KindId, String>,
 
     // Polling
@@ -236,9 +254,15 @@ impl App {
             task_queue_detail: LoadState::NotLoaded,
 
             namespace_selector_state: TableState::default(),
+            theme_setting: "auto".to_string(),
+            terminal_theme: None,
+            theme_picker: None,
             detail_scroll: 0,
+            detail_max_scroll: Cell::new(0),
+            viewport_height: Cell::new(20),
 
             input_buffer: String::new(),
+            palette_index: 0,
             search_queries: HashMap::new(),
 
             loading_more: false,
@@ -270,7 +294,7 @@ impl App {
             // Navigation
             Action::NavigateUp => {
                 if self.is_detail_view() {
-                    self.detail_scroll = self.detail_scroll.saturating_sub(1);
+                    self.scroll_detail(-1);
                 } else {
                     self.navigate_up();
                 }
@@ -278,13 +302,14 @@ impl App {
             }
             Action::NavigateDown => {
                 if self.is_detail_view() {
-                    self.detail_scroll = self.detail_scroll.saturating_add(1);
+                    self.scroll_detail(1);
                 } else {
                     self.navigate_down();
                 }
                 self.maybe_load_more()
             }
             Action::NavigateTop => {
+                self.input_mode = InputMode::Normal;
                 if self.is_detail_view() {
                     self.detail_scroll = 0;
                 } else {
@@ -294,7 +319,7 @@ impl App {
             }
             Action::NavigateBottom => {
                 if self.is_detail_view() {
-                    self.detail_scroll = u16::MAX;
+                    self.detail_scroll = self.detail_max_scroll.get();
                 } else {
                     self.navigate_bottom();
                 }
@@ -302,8 +327,7 @@ impl App {
             }
             Action::PageUp => {
                 if self.is_detail_view() {
-                    self.detail_scroll =
-                        self.detail_scroll.saturating_sub(self.page_height() as u16);
+                    self.scroll_detail(-(self.page_height() as i32));
                 } else {
                     for _ in 0..self.page_height() {
                         self.navigate_up();
@@ -313,8 +337,7 @@ impl App {
             }
             Action::PageDown => {
                 if self.is_detail_view() {
-                    self.detail_scroll =
-                        self.detail_scroll.saturating_add(self.page_height() as u16);
+                    self.scroll_detail(self.page_height() as i32);
                 } else {
                     for _ in 0..self.page_height() {
                         self.navigate_down();
@@ -375,6 +398,7 @@ impl App {
             Action::OpenCommandInput => {
                 self.input_mode = InputMode::Command;
                 self.input_buffer.clear();
+                self.palette_index = 0;
                 vec![]
             }
             Action::OpenSearch => {
@@ -383,6 +407,10 @@ impl App {
                 vec![]
             }
             Action::CloseOverlay => {
+                if let Some(picker) = self.theme_picker.take() {
+                    picker.cancel();
+                    self.input_buffer.clear();
+                }
                 if self.overlay != Overlay::None {
                     self.overlay = Overlay::None;
                 } else if self.input_mode != InputMode::Normal {
@@ -391,15 +419,69 @@ impl App {
                 }
                 vec![]
             }
+            Action::PaletteNext => {
+                if let Some(picker) = &mut self.theme_picker {
+                    picker.next();
+                    return vec![];
+                }
+                let last = palette_matches(&self.input_buffer).len().saturating_sub(1);
+                self.palette_index = (self.palette_index + 1).min(last);
+                vec![]
+            }
+            Action::PalettePrev => {
+                if let Some(picker) = &mut self.theme_picker {
+                    picker.previous();
+                    return vec![];
+                }
+                self.palette_index = self.palette_index.saturating_sub(1);
+                vec![]
+            }
+            Action::PaletteComplete => {
+                if let Some(cmd) = palette_matches(&self.input_buffer).get(self.palette_index) {
+                    self.input_buffer = format!("{} ", cmd.name);
+                    self.palette_index = 0;
+                }
+                vec![]
+            }
             Action::SubmitCommandInput(cmd) => {
+                // Run the highlighted entry, or start its arguments if it needs some
+                let cmd = match palette_matches(&cmd).get(self.palette_index) {
+                    Some(def) if def.usage.is_some() => {
+                        self.input_buffer = format!("{} ", def.name);
+                        self.palette_index = 0;
+                        return vec![];
+                    }
+                    Some(def) => def.name.to_string(),
+                    None => cmd,
+                };
                 self.input_mode = InputMode::Normal;
                 let effects = self.execute_command(&cmd);
                 self.input_buffer.clear();
                 effects
             }
             Action::UpdateInputBuffer(buf) => {
+                if let Some(picker) = &mut self.theme_picker {
+                    picker.filter(&buf);
+                }
                 self.input_buffer = buf;
+                self.palette_index = 0;
                 vec![]
+            }
+            Action::ApplyTheme => {
+                // With nothing selected there's nothing to apply, so stay open
+                let Some(setting) = self
+                    .theme_picker
+                    .as_ref()
+                    .and_then(|picker| picker.selected())
+                    .map(|entry| entry.setting.clone())
+                else {
+                    return vec![];
+                };
+                self.theme_picker = None;
+                self.overlay = Overlay::None;
+                self.input_buffer.clear();
+                self.theme_setting = setting.clone();
+                vec![Effect::SaveTheme(setting)]
             }
             Action::SubmitSearch(query) => {
                 self.input_mode = InputMode::Normal;
@@ -754,6 +836,8 @@ impl App {
                     if let Some(idx) = self.workflow_table_state.selected() {
                         if let Some(wf) = workflows.get(idx) {
                             self.view = View::Detail(KindId::WorkflowExecution);
+                            // Otherwise the previous workflow's payloads carry over
+                            self.selected_workflow = None;
                             self.workflow_detail_tab = 0;
                             self.workflow_history = LoadState::Loading;
                             self.task_queue_detail = LoadState::NotLoaded;
@@ -933,6 +1017,43 @@ impl App {
                     vec![Effect::LoadNamespaces]
                 }
             }
+            "theme" | "th" => {
+                let Some(name) = args.map(str::trim).filter(|name| !name.is_empty()) else {
+                    self.theme_picker =
+                        Some(ThemePicker::open(&self.theme_setting, self.terminal_theme));
+                    self.overlay = Overlay::ThemePicker;
+                    return vec![];
+                };
+                // Accept any capitalisation of a known theme
+                let setting = ["auto", "temporal"]
+                    .map(str::to_string)
+                    .into_iter()
+                    .chain(
+                        theme::ghostty::available()
+                            .into_iter()
+                            .map(|(name, _)| name),
+                    )
+                    .find(|known| known.eq_ignore_ascii_case(name))
+                    .unwrap_or_else(|| {
+                        // Remembered paths have to work from any directory
+                        std::fs::canonicalize(name)
+                            .ok()
+                            .and_then(|path| path.into_os_string().into_string().ok())
+                            .unwrap_or_else(|| name.to_string())
+                    });
+                match theme::resolve(&setting, self.terminal_theme) {
+                    Ok(theme) => {
+                        theme::set(theme);
+                        self.theme_setting = setting.clone();
+                        vec![Effect::SaveTheme(setting)]
+                    }
+                    Err(err) => {
+                        let summary = err.lines().next().unwrap_or_default();
+                        self.last_error = Some((summary.to_string(), Instant::now()));
+                        vec![]
+                    }
+                }
+            }
             "quit" | "q" => {
                 self.should_quit = true;
                 vec![Effect::Quit]
@@ -1088,7 +1209,6 @@ impl App {
     }
 
     fn navigate_top(&mut self) {
-        self.input_mode = InputMode::Normal;
         match self.view {
             View::Collection(KindId::WorkflowExecution) => {
                 self.workflow_table_state.select_first();
@@ -1116,6 +1236,12 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    fn scroll_detail(&mut self, delta: i32) {
+        let max = self.detail_max_scroll.get();
+        let current = self.detail_scroll.min(max) as i32;
+        self.detail_scroll = (current + delta).clamp(0, max as i32) as u16;
     }
 
     fn is_detail_view(&self) -> bool {
@@ -1328,43 +1454,43 @@ impl App {
                     return vec![];
                 }
                 match route {
-                ActivitiesRoute::Collection { query } => {
-                    self.set_kind_query(KindId::ActivityExecution, query.clone());
-                    self.active_tab = ViewType::Activities;
-                    self.view = View::Collection(KindId::ActivityExecution);
-                    vec![
-                        Effect::LoadActivityExecutions {
+                    ActivitiesRoute::Collection { query } => {
+                        self.set_kind_query(KindId::ActivityExecution, query.clone());
+                        self.active_tab = ViewType::Activities;
+                        self.view = View::Collection(KindId::ActivityExecution);
+                        vec![
+                            Effect::LoadActivityExecutions {
+                                namespace: self.namespace.clone(),
+                                query: self.search_query_for_kind(KindId::ActivityExecution),
+                                page_size: self.activity_page_size,
+                                next_page_token: vec![],
+                            },
+                            Effect::CountActivityExecutions {
+                                namespace: self.namespace.clone(),
+                                query: self.search_query_for_kind(KindId::ActivityExecution),
+                            },
+                        ]
+                    }
+                    ActivitiesRoute::Detail {
+                        activity_id,
+                        run_id,
+                        tab,
+                    } => {
+                        self.active_tab = ViewType::Activities;
+                        self.view = View::Detail(KindId::ActivityExecution);
+                        self.activity_detail_tab =
+                            tab.as_deref().map(activity_tab_from_param).unwrap_or(0);
+                        self.detail_scroll = 0;
+                        self.activity_execution_detail = LoadState::Loading;
+                        self.activity_execution_task_queue = LoadState::NotLoaded;
+                        vec![Effect::LoadActivityExecutionDetail {
                             namespace: self.namespace.clone(),
-                            query: self.search_query_for_kind(KindId::ActivityExecution),
-                            page_size: self.activity_page_size,
-                            next_page_token: vec![],
-                        },
-                        Effect::CountActivityExecutions {
-                            namespace: self.namespace.clone(),
-                            query: self.search_query_for_kind(KindId::ActivityExecution),
-                        },
-                    ]
-                }
-                ActivitiesRoute::Detail {
-                    activity_id,
-                    run_id,
-                    tab,
-                } => {
-                    self.active_tab = ViewType::Activities;
-                    self.view = View::Detail(KindId::ActivityExecution);
-                    self.activity_detail_tab =
-                        tab.as_deref().map(activity_tab_from_param).unwrap_or(0);
-                    self.detail_scroll = 0;
-                    self.activity_execution_detail = LoadState::Loading;
-                    self.activity_execution_task_queue = LoadState::NotLoaded;
-                    vec![Effect::LoadActivityExecutionDetail {
-                        namespace: self.namespace.clone(),
-                        activity_id: activity_id.clone(),
-                        run_id: run_id.clone().unwrap_or_default(),
-                    }]
+                            activity_id: activity_id.clone(),
+                            run_id: run_id.clone().unwrap_or_default(),
+                        }]
+                    }
                 }
             }
-            },
         };
 
         prefix_effects.append(&mut effects);
@@ -1516,7 +1642,8 @@ impl App {
     }
 
     fn page_height(&self) -> usize {
-        20 // approximate; could be made dynamic
+        // Keep one row of context across the jump
+        self.viewport_height.get().saturating_sub(1).max(1) as usize
     }
 }
 

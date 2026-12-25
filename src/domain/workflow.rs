@@ -32,7 +32,7 @@ impl WorkflowStatus {
             Self::Failed => "✗",
             Self::Canceled => "⊘",
             Self::Terminated => "⊗",
-            Self::TimedOut => "⏱",
+            Self::TimedOut => "◷",
             Self::ContinuedAsNew => "↻",
         }
     }

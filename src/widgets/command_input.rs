@@ -1,143 +1,135 @@
-use ratatui::layout::{Constraint, Flex, Layout, Rect};
+use ratatui::layout::Rect;
 use ratatui::style::Style;
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use ratatui::text::Line;
+use ratatui::widgets::Block;
 use ratatui::Frame;
 
 use crate::app::{App, View};
-use crate::input::commands::{matching_commands, COMMANDS};
+use crate::input::commands::{palette_matches, COMMANDS};
 use crate::kinds::KindId;
 use crate::theme;
+use crate::widgets::ui;
+
+const WIDTH: u16 = 64;
 
 pub fn render_command_modal(app: &App, frame: &mut Frame, area: Rect) {
-    let input_cmd = app.input_buffer.split_whitespace().next().unwrap_or("");
-    let matches = if input_cmd.is_empty() {
-        COMMANDS.iter().collect::<Vec<_>>()
-    } else if app.input_buffer.contains(' ') {
-        vec![]
+    // Sized for the full list, so the palette doesn't jump while filtering
+    let inner = ui::modal(frame, area, WIDTH, COMMANDS.len() as u16 + 6);
+    let [input, top_rule, list, bottom_rule, footer] = ui::palette_rows(inner);
+
+    frame.render_widget(
+        ui::input_line(":", &app.input_buffer, "Run a command…", input.width),
+        input,
+    );
+    ui::rule(frame, top_rule);
+
+    let matches = palette_matches(&app.input_buffer);
+    let mut hints = vec![("Run", "↵")];
+    if matches.is_empty() {
+        // Past the command name: show how to finish the line instead of a list
+        let name = app.input_buffer.split_whitespace().next().unwrap_or("");
+        let hint = COMMANDS
+            .iter()
+            .find(|c| c.name == name || c.aliases.contains(&name))
+            .map(|c| c.usage.unwrap_or(c.description))
+            .unwrap_or("No matching commands");
+        frame.render_widget(
+            ui::truncate(Line::from(ui::muted(hint)), list.width as usize),
+            row(ui::inset(list), 0),
+        );
     } else {
-        matching_commands(input_cmd)
-    };
-
-    let height = (matches.len() as u16 + 4).min(area.height.saturating_sub(4));
-    let modal_area = centered_rect(60, height, area);
-    frame.render_widget(Clear, modal_area);
-
-    let mut lines = vec![];
-
-    // Input line: `:` prefix + input text + ghost completion + cursor
-    let mut input_spans = vec![
-        Span::styled(":", Style::default().fg(theme::YELLOW)),
-        Span::styled(&app.input_buffer, Style::default().fg(theme::TEXT)),
-    ];
-    if !app.input_buffer.is_empty() && !app.input_buffer.contains(' ') {
-        if let Some(cmd) = matches.first() {
-            if cmd.name.starts_with(input_cmd) && cmd.name.len() > input_cmd.len() {
-                let ghost = &cmd.name[input_cmd.len()..];
-                input_spans.push(Span::styled(ghost, Style::default().fg(theme::TEXT_MUTED)));
+        let selected = app.palette_index.min(matches.len() - 1);
+        let skip = (selected + 1).saturating_sub(list.height as usize);
+        for (i, cmd) in matches.iter().enumerate().skip(skip) {
+            let y = (i - skip) as u16;
+            if y >= list.height {
+                break;
             }
+            let area = row(list, y);
+            let alias = cmd.aliases.first().copied().unwrap_or("");
+            let mut title = ui::text(cmd.description);
+            let mut shortcut = ui::muted(format!(":{alias}"));
+            if i == selected {
+                frame.render_widget(
+                    Block::default().style(Style::default().bg(theme::current().accent)),
+                    area,
+                );
+                let on_accent = Style::default().fg(theme::current().on(theme::current().accent));
+                title = ui::strong(cmd.description).patch_style(on_accent);
+                shortcut = ui::text(format!(":{alias}")).patch_style(on_accent);
+            }
+            ui::split_line(
+                frame,
+                ui::inset(area),
+                Line::from(title),
+                Line::from(shortcut),
+            );
         }
-    }
-    input_spans.push(Span::styled("_", Style::default().fg(theme::TEXT_MUTED)));
-    lines.push(Line::from(input_spans));
-
-    // Separator
-    lines.push(Line::from(""));
-
-    // Command suggestions
-    for (i, cmd) in matches.iter().enumerate() {
-        let style = if i == 0 {
-            Style::default().fg(theme::PURPLE)
-        } else {
-            Style::default().fg(theme::TEXT_MUTED)
-        };
-        let mut spans = vec![Span::styled(format!(":{}", cmd.name), style)];
-        for alias in cmd.aliases {
-            spans.push(Span::styled(
-                format!("  :{}", alias),
-                Style::default().fg(theme::TEXT_MUTED),
-            ));
-        }
-        spans.push(Span::styled(
-            format!("  {}", cmd.description),
-            Style::default().fg(theme::TEXT_DIM),
-        ));
-        lines.push(Line::from(spans));
+        hints = vec![("Select", "↑↓"), ("Complete", "Tab"), ("Run", "↵")];
     }
 
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(theme::YELLOW))
-        .title(" Command ");
-
-    let paragraph = Paragraph::new(lines).block(block);
-    frame.render_widget(paragraph, modal_area);
+    ui::rule(frame, bottom_rule);
+    frame.render_widget(ui::footer_hints(&hints, footer.width), footer);
 }
 
 pub fn render_search_modal(app: &App, frame: &mut Frame, area: Rect) {
-    let modal_area = centered_rect(60, 10, area);
-    frame.render_widget(Clear, modal_area);
+    let (View::Collection(kind) | View::Detail(kind)) = app.view;
+    let examples = search_examples(kind);
+    let inner = ui::modal(frame, area, WIDTH, examples.len() as u16 + 7);
+    let [input, top_rule, list, bottom_rule, footer] = ui::palette_rows(inner);
 
-    let mut lines = vec![
-        // Input line: `/` prefix + input text + cursor
-        Line::from(vec![
-            Span::styled("/", Style::default().fg(theme::GREEN)),
-            Span::styled(&app.input_buffer, Style::default().fg(theme::TEXT)),
-            Span::styled("_", Style::default().fg(theme::TEXT_MUTED)),
-        ]),
-        // Separator
-        Line::from(""),
-        Line::from(Span::styled(
-            "Examples:",
-            Style::default().fg(theme::TEXT_DIM),
-        )),
-    ];
+    let placeholder = format!("Filter {}…", kind.label().to_lowercase());
+    frame.render_widget(
+        ui::input_line("/", &app.input_buffer, &placeholder, input.width),
+        input,
+    );
+    ui::rule(frame, top_rule);
 
-    for example in search_examples(app) {
-        lines.push(Line::from(Span::styled(
-            format!("  {}", example),
-            Style::default().fg(theme::TEXT_MUTED),
-        )));
+    let list = ui::inset(list);
+    let lines = std::iter::once(Line::from(ui::muted("Visibility query, for example")))
+        .chain(examples.iter().map(|e| Line::from(ui::dim(*e))));
+    for (y, line) in lines.enumerate().take(list.height as usize) {
+        frame.render_widget(line, row(list, y as u16));
     }
 
-    lines.extend([
-        Line::from(""),
-        Line::from(Span::styled(
-            "Enter to search | Esc to cancel",
-            Style::default().fg(theme::TEXT_DIM),
-        )),
-    ]);
-
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(theme::GREEN))
-        .title(" Search ");
-
-    let paragraph = Paragraph::new(lines).block(block);
-    frame.render_widget(paragraph, modal_area);
+    ui::rule(frame, bottom_rule);
+    let apply = if app.input_buffer.is_empty() {
+        "Clear filter"
+    } else {
+        "Apply"
+    };
+    frame.render_widget(
+        ui::footer_hints(&[("Cancel", "Esc"), (apply, "↵")], footer.width),
+        footer,
+    );
 }
 
-fn search_examples(app: &App) -> Vec<&'static str> {
-    match app.view {
-        View::Collection(KindId::Schedule) | View::Detail(KindId::Schedule) => vec![
+/// The `y`th row of `area`, or an empty rect once it runs past the bottom.
+fn row(area: Rect, y: u16) -> Rect {
+    Rect {
+        y: area.y + y,
+        height: 1,
+        ..area
+    }
+    .intersection(area)
+}
+
+fn search_examples(kind: KindId) -> &'static [&'static str] {
+    match kind {
+        KindId::Schedule => &[
             "TemporalSchedulePaused = true",
             "ScheduleId = 'nightly-reconcile'",
             "WorkflowType = 'SyncWorkflow'",
         ],
-        _ => vec![
+        KindId::WorkflowExecution => &[
             "WorkflowType = 'MyWorkflow'",
             "ExecutionStatus = 'Running'",
             "WorkflowId = 'order-123'",
         ],
+        KindId::ActivityExecution => &[
+            "ActivityType = 'MyActivity'",
+            "ExecutionStatus = 'Running'",
+            "ActivityId = 'thumbnail-1'",
+        ],
     }
-}
-
-fn centered_rect(percent_x: u16, height: u16, area: Rect) -> Rect {
-    let vertical = Layout::vertical([Constraint::Length(height)])
-        .flex(Flex::Center)
-        .split(area);
-    let horizontal = Layout::horizontal([Constraint::Percentage(percent_x)])
-        .flex(Flex::Center)
-        .split(vertical[0]);
-    horizontal[0]
 }
