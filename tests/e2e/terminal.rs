@@ -35,7 +35,8 @@ impl Terminal {
         command.args(["--address", &server.address]);
         command.args(args);
         command.env("TERM", "xterm-256color");
-        command.env("T9S_THEME", ""); // Same as unset
+        // Empty means unset
+        command.env("T9S_THEME", "");
         // Where the remembered theme goes, on Linux and on macOS
         command.env("XDG_CONFIG_HOME", config);
         command.env("HOME", config);
