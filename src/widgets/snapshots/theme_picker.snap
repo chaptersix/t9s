@@ -1,0 +1,29 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                                                       ● default
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Workflows                                                   ╭────────────────────────────────────────────╮ │
+│                                                             │ › Find a theme…                            │ │
+│   Status        Workflow ID                   Type          │────────────────────────────────────────────│ │
+│ ▌ ● Running     checkout-4403                 CheckoutOrder │ Match terminal          current   ● ● ● ●  │ │
+│   ✗ Failed      checkout-4402                 CheckoutOrder │ Temporal                          ● ● ● ●  │ │
+│   ✓ Completed   checkout-4401                 CheckoutOrder │ Catppuccin Latte                  ● ● ● ●  │ │
+│   ◷ Timed out   refund-1009                   RefundPayment │ Catppuccin Mocha                  ● ● ● ●  │ │
+│   ⊗ Terminated  payment-88211                 ProcessPayment│ Dracula                           ● ● ● ●  │ │
+│   ⊘ Canceled    sched-greeting-2026-01-13T1…  GreetingSample│ Ghostty Default Style Dark        ● ● ● ●  │ │
+│   ↻ Continued   subscription-7                Subscription  │ GitHub Dark Default               ● ● ● ●  │ │
+│                                                             │ GitHub Light Default              ● ● ● ●  │ │
+│                                                             │ Gruvbox Dark                      ● ● ● ●  │ │
+│                                                             │ Gruvbox Light                     ● ● ● ●  │ │
+│                                                             │ iTerm2 Solarized Dark             ● ● ● ●  │ │
+│                                                             │ iTerm2 Solarized Light            ● ● ● ●  │ │
+│                                                             │ Nord                              ● ● ● ●  │ │
+│                                                             │ Rose Pine                         ● ● ● ●  │ │
+│                                                             │ Rose Pine Dawn                    ● ● ● ●  │ │
+│                                                             │ TokyoNight                        ● ● ● ●  │ │
+│                                                             │────────────────────────────────────────────│ │
+│                                                             │      Preview  ↑↓    Cancel  Esc    Use  ↵  │ │
+│                                                             ╰────────────────────────────────────────────╯ │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↵ open   / filter   : commands   c cancel   t terminate   q quit                                      ? help

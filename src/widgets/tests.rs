@@ -1,4 +1,4 @@
-use chrono::{Duration, Utc};
+use chrono::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::backend::TestBackend;
 use ratatui::Terminal;
@@ -7,9 +7,10 @@ use serde_json::json;
 use crate::action::Action;
 use crate::app::{App, ConfirmAction, Effect, OperationConfirm, OperationTarget};
 use crate::app::{InputMode, LoadState, Overlay, View};
+use crate::clock::now;
 use crate::domain::*;
-use crate::event::key_to_action;
 use crate::kinds::{registry, KindId, OperationId};
+use crate::runtime::handle_key;
 use crate::theme;
 
 fn workflow(id: &str, status: WorkflowStatus) -> WorkflowSummary {
@@ -18,7 +19,7 @@ fn workflow(id: &str, status: WorkflowStatus) -> WorkflowSummary {
         run_id: "0198c0de-run".to_string(),
         workflow_type: "ProcessPayment".to_string(),
         status,
-        start_time: Utc::now() - Duration::minutes(5),
+        start_time: now() - Duration::minutes(5),
         close_time: None,
         task_queue: "payments".to_string(),
     }
@@ -68,7 +69,7 @@ fn app() -> App {
             .map(|event_id| HistoryEvent {
                 event_id,
                 event_type: "ActivityTaskScheduled".to_string(),
-                timestamp: Utc::now(),
+                timestamp: now(),
                 details: json!({"input": {"a": "b"}, "note": "x".repeat(300)}),
             })
             .collect(),
@@ -87,17 +88,9 @@ fn draw(app: &mut App, width: u16, height: u16) -> String {
         .collect()
 }
 
-fn press(app: &mut App, code: KeyCode) -> Vec<Effect> {
+pub(super) fn press(app: &mut App, code: KeyCode) -> Vec<Effect> {
     let key = KeyEvent::new(code, KeyModifiers::NONE);
-    key_to_action(
-        key,
-        &app.view,
-        &app.input_mode,
-        &app.overlay,
-        &app.input_buffer,
-    )
-    .map(|action| app.update(action))
-    .unwrap_or_default()
+    handle_key(app, key)
 }
 
 /// Every view and overlay has to survive any terminal size, including absurd ones.
@@ -338,3 +331,64 @@ fn theme_command_takes_a_name_in_any_case() {
     assert_eq!(theme::current(), before);
     assert!(app.last_error.is_some());
 }
+
+proptest::proptest! {
+    #![proptest_config(proptest::test_runner::Config::with_cases(100))]
+
+    /// Any keys, in panes of any size, with answers arriving at any moment.
+    #[test]
+    fn random_input_never_panics(
+        steps in proptest::collection::vec((0..KEYS.len() + 5, 1..140u16, 1..36u16), 1..40),
+    ) {
+        let mut app = app();
+        for (step, width, height) in steps {
+            match step.checked_sub(KEYS.len()) {
+                None => {
+                    handle_key(&mut app, KEYS[step]);
+                }
+                Some(0) => {
+                    app.update(Action::WorkflowsLoaded(vec![], vec![]));
+                }
+                Some(1) => {
+                    let page = vec![workflow("payment-1", WorkflowStatus::Running); 60];
+                    app.update(Action::WorkflowsLoaded(page, vec![1]));
+                }
+                Some(2) => {
+                    app.update(Action::WorkflowDetailLoaded(Box::new(detail("payment-1"))));
+                }
+                // Typing this one at random would take forever
+                Some(3) => {
+                    app.update(Action::SubmitCommandInput("theme ".to_string()));
+                }
+                Some(_) => {
+                    app.update(Action::Error("boom".to_string()));
+                }
+            }
+            draw(&mut app, width, height);
+        }
+    }
+}
+
+const fn key(c: char) -> KeyEvent {
+    KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)
+}
+
+const fn ctrl(c: char) -> KeyEvent {
+    KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL)
+}
+
+const fn special(code: KeyCode) -> KeyEvent {
+    KeyEvent::new(code, KeyModifiers::NONE)
+}
+
+#[rustfmt::skip]
+/// Every key with a meaning somewhere, plus some without.
+const KEYS: &[KeyEvent] = &[
+    key('j'), key('k'), key('g'), key('G'), key('h'), key('l'), key('1'), key('2'), key('3'),
+    key('c'), key('t'), key('T'), key('d'), key('p'), key('w'), key('a'), key('y'), key('n'),
+    key(':'), key('/'), key('?'), key('q'), key(' '), key('s'), key('é'), key('日'),
+    ctrl('c'), ctrl('d'), ctrl('u'), ctrl('n'), ctrl('p'), ctrl('r'),
+    special(KeyCode::Enter), special(KeyCode::Esc), special(KeyCode::Tab),
+    special(KeyCode::BackTab), special(KeyCode::Up), special(KeyCode::Down),
+    special(KeyCode::Backspace), special(KeyCode::Home),
+];

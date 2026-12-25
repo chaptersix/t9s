@@ -1,0 +1,108 @@
+---
+source: src/widgets/snapshots.rs
+---
+Temporal
+  chrome surface raised  #1c1c1f #141414 #2c2c31
+  line edge scrim        #36363c #4e4e56 #0c0c0d
+  text dim muted         #f8fafc #acb0ba #7c808c
+  accent text selection  #444ce7 #979dff #24264a
+  green blue red         #4ad295 #60a5fa #f87171
+  yellow orange violet   #f5c451 #fb923c #c084fc
+Catppuccin Latte
+  chrome surface raised  #e8ebef #eff1f5 #dfe1e7
+  line edge scrim        #d3d5dd #c1c4ce #8f9193
+  text dim muted         #4c4f69 #5c5f77 #717489
+  accent text selection  #1e66f5 #305dbd #c1d2f5
+  green blue red         #429037 #1e66f5 #d20f39
+  yellow orange violet   #a4753b #d94f2b #ab66a4
+Catppuccin Mocha
+  chrome surface raised  #252536 #1e1e2e #303042
+  line edge scrim        #3c3d50 #4f5265 #12121c
+  text dim muted         #cdd6f4 #a1a8c3 #7e839b
+  accent text selection  #89b4fa #89b4fa #363f5b
+  green blue red         #a6e3a1 #89b4fa #f38ba8
+  yellow orange violet   #f9e2af #f6b7ac #f5c2e7
+Dracula
+  chrome surface raised  #30323e #282a36 #3d3f49
+  line edge scrim        #4b4d56 #62646b #181920
+  text dim muted         #f8f8f2 #c4c5c3 #9a9b9d
+  accent text selection  #bd93f9 #c39df8 #494161
+  green blue red         #50fa7b #bd93f9 #ff5555
+  yellow orange violet   #f1fa8c #f8a871 #ff79c6
+Ghostty Default Style Dark
+  chrome surface raised  #31343c #282c34 #3e4148
+  line edge scrim        #4d5057 #64676d #181a1f
+  text dim muted         #ffffff #c9cacc #9ea0a4
+  accent text selection  #82a2be #9bb5cb #3c4652
+  green blue red         #b6bd68 #82a2be #d17475
+  yellow orange violet   #f0c674 #de966d #b294bb
+GitHub Dark Default
+  chrome surface raised  #161a20 #0d1117 #24282e
+  line edge scrim        #34383e #4d5157 #080a0e
+  text dim muted         #f0f6fc #b7bdc3 #8a8f95
+  accent text selection  #58a6ff #58a6ff #1e324a
+  green blue red         #3fb950 #58a6ff #ff7b72
+  yellow orange violet   #d29922 #e98a4a #be8fff
+GitHub Light Default
+  chrome surface raised  #f6f6f6 #ffffff #e9e9ea
+  line edge scrim        #d9dada #c0c1c3 #999999
+  text dim muted         #1f2328 #575a5e #7a7c7f
+  accent text selection  #0969da #0b62c8 #c9def7
+  green blue red         #116329 #0969da #cf222e
+  yellow orange violet   #4d2d00 #8e2817 #8250df
+Gruvbox Dark
+  chrome surface raised  #302f2e #282828 #3c3a36
+  line edge scrim        #49463f #5f5a4f #181818
+  text dim muted         #ebdbb2 #baae90 #938a74
+  accent text selection  #458588 #98b09d #2e3c3d
+  green blue red         #98971a #568e8c #d86d59
+  yellow orange violet   #d79921 #d56b2e #b76e8a
+Gruvbox Light
+  chrome surface raised  #f3eac1 #fbf1c7 #e8dfb9
+  line edge scrim        #dbd2ae #c6bd9e #979177
+  text dim muted         #3c3836 #676156 #787264
+  accent text selection  #458588 #416667 #d3d9b9
+  green blue red         #7c7b22 #458588 #cc241d
+  yellow orange violet   #997229 #c35b21 #b16286
+iTerm2 Solarized Dark
+  chrome surface raised  #052f3a #002b36 #0d3640
+  line edge scrim        #163d46 #254851 #001a20
+  text dim muted         #839496 #839496 #718689
+  accent text selection  #268bd2 #839496 #084058
+  green blue red         #859900 #268bd2 #a76d6d
+  yellow orange violet   #b58900 #c95e18 #ab658c
+iTerm2 Solarized Light
+  chrome surface raised  #f7f1df #fdf6e3 #eeead9
+  line edge scrim        #e3e1d3 #d2d4c8 #989488
+  text dim muted         #657b83 #657b83 #6c8187
+  accent text selection  #268bd2 #657b83 #cededf
+  green blue red         #788d34 #268bd2 #dc322f
+  yellow orange violet   #958334 #c95e18 #d33682
+Nord
+  chrome surface raised  #353b47 #2e3440 #3f4551
+  line edge scrim        #4b515d #5e646f #1c1f26
+  text dim muted         #d8dee9 #aeb4bf #949aa5
+  accent text selection  #81a1c1 #a4b9d1 #404c5c
+  green blue red         #a3be8c #81a1c1 #c78790
+  yellow orange violet   #ebcb8b #d5967b #b48ead
+Rose Pine
+  chrome surface raised  #211f2c #191724 #2d2b39
+  line edge scrim        #3b3947 #514f5e #0f0e16
+  text dim muted         #e0def4 #aeacc0 #868496
+  accent text selection  #9ccfd8 #9ccfd8 #363f4c
+  green blue red         #437f99 #9ccfd8 #eb6f92
+  yellow orange violet   #f6c177 #f19885 #c4a7e7
+Rose Pine Dawn
+  chrome surface raised  #f3eee8 #faf4ed #eae4e1
+  line edge scrim        #ded8d9 #ccc7cd #96928e
+  text dim muted         #575279 #676285 #7c7793
+  accent text selection  #56949f #576684 #d6dfdc
+  green blue red         #286983 #568797 #b4637a
+  yellow orange violet   #a17857 #ab7261 #907aa9
+TokyoNight
+  chrome surface raised  #21222e #1a1b26 #2b2d3b
+  line edge scrim        #363949 #484c60 #101017
+  text dim muted         #c0caf5 #979ec1 #757b98
+  accent text selection  #7aa2f7 #7aa2f7 #2f3954
+  green blue red         #9ece6a #7aa2f7 #f7768e
+  yellow orange violet   #e0af68 #ec937b #bb9af7

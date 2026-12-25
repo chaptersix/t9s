@@ -304,33 +304,23 @@ fn percent_decode_query(input: &str) -> String {
 }
 
 fn percent_decode_inner(input: &str, plus_as_space: bool) -> String {
-    let mut out = String::new();
-    let mut chars = input.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '%' {
-            let hi = chars.next();
-            let lo = chars.next();
-            if let (Some(hi), Some(lo)) = (hi, lo) {
-                if let (Some(hi), Some(lo)) = (hi.to_digit(16), lo.to_digit(16)) {
-                    let byte = (hi << 4) + lo;
-                    out.push(byte as u8 as char);
-                    continue;
-                }
+    let bytes = input.as_bytes();
+    let hex = |i: usize| char::from(*bytes.get(i)?).to_digit(16);
+    // Collect bytes, since one character can span several escapes
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match (bytes[i], hex(i + 1), hex(i + 2)) {
+            (b'%', Some(hi), Some(lo)) => {
+                out.push((hi * 16 + lo) as u8);
+                i += 2;
             }
-            out.push('%');
-            if let Some(hi) = hi {
-                out.push(hi);
-            }
-            if let Some(lo) = lo {
-                out.push(lo);
-            }
-        } else if plus_as_space && ch == '+' {
-            out.push(' ');
-        } else {
-            out.push(ch);
+            (b'+', ..) if plus_as_space => out.push(b' '),
+            (byte, ..) => out.push(byte),
         }
+        i += 1;
     }
-    out
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 #[cfg(test)]
@@ -400,5 +390,59 @@ mod tests {
         let parsed = parse_deep_link(&uri).expect("parse deep link");
 
         assert_eq!(parsed, location);
+    }
+
+    use proptest::prelude::*;
+
+    fn route() -> impl Strategy<Value = RouteSegment> {
+        // An empty ID can't be told apart from its collection
+        let id = || any::<String>().prop_filter("empty", |id| !id.is_empty());
+        let text = || proptest::option::of(any::<String>());
+        prop_oneof![
+            text().prop_map(|query| RouteSegment::Workflows(WorkflowsRoute::Collection { query })),
+            (id(), text(), text()).prop_map(|(workflow_id, run_id, tab)| {
+                RouteSegment::Workflows(WorkflowsRoute::Detail {
+                    workflow_id,
+                    run_id,
+                    tab,
+                })
+            }),
+            (id(), proptest::option::of(id())).prop_map(|(workflow_id, activity_id)| {
+                RouteSegment::Workflows(WorkflowsRoute::Activities {
+                    workflow_id,
+                    activity_id,
+                })
+            }),
+            text().prop_map(|query| RouteSegment::Schedules(SchedulesRoute::Collection { query })),
+            id().prop_map(|schedule_id| {
+                RouteSegment::Schedules(SchedulesRoute::Detail { schedule_id })
+            }),
+            (id(), text()).prop_map(|(schedule_id, query)| {
+                RouteSegment::Schedules(SchedulesRoute::Workflows { schedule_id, query })
+            }),
+            text()
+                .prop_map(|query| RouteSegment::Activities(ActivitiesRoute::Collection { query })),
+            (id(), text(), text()).prop_map(|(activity_id, run_id, tab)| {
+                RouteSegment::Activities(ActivitiesRoute::Detail {
+                    activity_id,
+                    run_id,
+                    tab,
+                })
+            }),
+        ]
+    }
+
+    proptest! {
+        #[test]
+        fn any_location_survives_a_round_trip(namespace in ".+", segment in route()) {
+            let location = Location::new(namespace, vec![segment]);
+            prop_assert_eq!(parse_deep_link(&format_deep_link(&location)), Ok(location));
+        }
+
+        #[test]
+        fn parsing_never_panics(link in ".*", rest in "[%a-f0-9/?&=+é]*") {
+            let _ = parse_deep_link(&link);
+            let _ = parse_deep_link(&format!("temporal://tui/namespaces/{rest}"));
+        }
     }
 }

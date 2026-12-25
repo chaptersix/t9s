@@ -181,4 +181,17 @@ mod tests {
         assert!(!is_complete(b"\x1b[?62;2"));
         assert!(is_complete(b"\x1b]11;rgb:1/2/3\x07\x1b[?62;22c"));
     }
+
+    proptest::proptest! {
+        #[test]
+        fn garbage_never_panics(
+            bytes: Vec<u8>,
+            osc in "(10|11|4;[0-9]{0,30});(rgba?)?:?[0-9a-fé/]*",
+        ) {
+            let mut reply = format!("\x1b]{osc}\x07").into_bytes();
+            reply.extend(bytes);
+            let _ = is_complete(&reply);
+            let _ = parse(&reply);
+        }
+    }
 }

@@ -85,8 +85,10 @@ pub fn available() -> Vec<(String, Palette)> {
     let bundled = BUNDLED
         .iter()
         .filter_map(|(name, source)| Some((name.to_string(), parse(source)?)));
+    // Not in unit tests, whose snapshots shouldn't depend on the machine
+    let dirs = if cfg!(test) { vec![] } else { theme_dirs() };
     // Later entries replace earlier ones, so go from lowest to highest priority
-    let on_disk = theme_dirs().into_iter().rev().flat_map(|dir| {
+    let on_disk = dirs.into_iter().rev().flat_map(|dir| {
         std::fs::read_dir(dir)
             .into_iter()
             .flatten()
@@ -203,5 +205,17 @@ mod tests {
     fn rejects_files_without_base_colours() {
         assert_eq!(parse("font-size = 14\nbackground = #000000"), None);
         assert!(load("no-such-theme").unwrap_err().contains("Looked in"));
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn parsing_never_panics(
+            source in ".*",
+            key in "(palette|background|foreground)",
+            value in "[ =#0-9a-fé\"]*",
+        ) {
+            let _ = parse(&source);
+            let _ = parse(&format!("{key} = {value}\nbackground=#000000\nforeground=#ffffff"));
+        }
     }
 }

@@ -1,0 +1,15 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules                                       ● default
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Workflows                                                                    │
+│                                                                              │
+│                                                                              │
+│                            No workflows in default                           │
+│                Press : and choose Namespace to look elsewhere                │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ↵ open   / filter   : commands   c cancel   t terminate   q quit        ? help

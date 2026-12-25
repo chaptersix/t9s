@@ -1,6 +1,6 @@
 //! Shared building blocks, so every view uses the same spacing, type and motion.
 
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Utc};
 use ratatui::layout::{Alignment, Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -11,6 +11,7 @@ use ratatui::widgets::{
 use ratatui::Frame;
 
 use crate::app::App;
+use crate::clock;
 use crate::domain::TaskQueueInfo;
 use crate::theme;
 
@@ -465,9 +466,7 @@ pub fn task_queue(tq: &TaskQueueInfo, width: u16) -> Vec<Line<'static>> {
 // ----------------------------------------------------------------------- time
 
 pub fn timestamp(dt: DateTime<Utc>) -> String {
-    dt.with_timezone(&Local)
-        .format("%Y-%m-%d %H:%M:%S")
-        .to_string()
+    clock::local(dt).format("%Y-%m-%d %H:%M:%S").to_string()
 }
 
 /// Exact time first, distance second.
@@ -484,7 +483,7 @@ pub fn timestamp_field(label: &str, dt: Option<DateTime<Utc>>, width: u16) -> Ve
 
 /// `just now`, `4m ago`, `in 3h`.
 pub fn relative(dt: DateTime<Utc>) -> String {
-    let secs = (Utc::now() - dt).num_seconds();
+    let secs = (clock::now() - dt).num_seconds();
     match secs {
         -1..=1 => "just now".to_string(),
         s if s < 0 => format!("in {}", coarse(-s)),

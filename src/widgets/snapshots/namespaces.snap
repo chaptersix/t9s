@@ -1,0 +1,23 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                                                       ● default
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Workflows                                                                                           1 of 7 │
+│                                                                                                            │
+│   Status        Workflow ╭──────────────────────────────────────────────────────╮     Started    Duration  │
+│ ▌ ● Running     checkout-│ Switch namespace                                     │     1m ago     1m 0s     │
+│   ✗ Failed      checkout-│──────────────────────────────────────────────────────│     4m ago     2.4s      │
+│   ✓ Completed   checkout-│ default                                      current │     9m ago     2.4s      │
+│   ◷ Timed out   refund-10│ staging                                              │     1h ago     2.4s      │
+│   ⊗ Terminated  payment-8│──────────────────────────────────────────────────────│     5h ago     2.4s      │
+│   ⊘ Canceled    sched-gre│                            Cancel  Esc    Switch  ↵  │     2d ago     2.4s      │
+│   ↻ Continued   subscript╰──────────────────────────────────────────────────────╯     13d ago    2.4s      │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↵ open   / filter   : commands   c cancel   t terminate   q quit                                      ? help

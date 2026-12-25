@@ -333,7 +333,7 @@ fn workflow_rows(app: &crate::app::App) -> Option<Vec<Vec<Line<'static>>>> {
             Line::from(ui::muted(&wf.task_queue)),
             Line::from(ui::muted(ui::relative(wf.start_time))),
             Line::from(ui::muted(ui::duration(
-                wf.close_time.unwrap_or_else(chrono::Utc::now) - wf.start_time,
+                wf.close_time.unwrap_or_else(crate::clock::now) - wf.start_time,
             ))),
         ]
     });
@@ -480,7 +480,7 @@ fn schedule_pause_effects(
     let crate::app::OperationTarget::Schedule { schedule_id } = target else {
         return vec![];
     };
-    let Some(schedule) = app.selected_schedule.as_ref() else {
+    let Some(schedule) = app.selected_schedule_summary() else {
         return vec![];
     };
     if schedule.schedule_id != *schedule_id {

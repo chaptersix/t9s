@@ -1,0 +1,21 @@
+---
+source: src/widgets/snapshots.rs
+---
+  1 Workflows  2  3           ● default
+ Workflows                       1 of 7
+
+      Workflow ID             Started
+ ▌ ●  checkout-4403           1m ago
+   ✗  checkout-4402           4m ago
+   ✓  checkout-4401           9m ago
+   ◷  refund-1009             1h ago
+   ⊗  payment-88211           5h ago
+   ⊘  sched-greeting-2026-0…  2d ago
+   ↻  subscription-7          13d ago
+
+
+
+
+
+
+ ↵ open   / filter               ? help

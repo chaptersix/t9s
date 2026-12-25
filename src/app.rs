@@ -153,6 +153,10 @@ pub struct App {
     pub namespaces: Vec<Namespace>,
     pub connection_status: ConnectionStatus,
 
+    /// ID and run of the resource in the detail view. Answers about any other are
+    /// late, and dropped.
+    pub opened: Option<(String, Option<String>)>,
+
     // Workflow data
     pub workflows: LoadState<Vec<WorkflowSummary>>,
     pub workflow_count: Option<u64>,
@@ -231,6 +235,7 @@ impl App {
             namespaces: vec![],
             connection_status: ConnectionStatus::Connecting,
 
+            opened: None,
             workflows: LoadState::NotLoaded,
             workflow_count: None,
             selected_workflow: None,
@@ -655,6 +660,10 @@ impl App {
                 vec![]
             }
             Action::WorkflowDetailLoaded(mut detail) => {
+                let loaded = &detail.summary;
+                if !self.is_open(&loaded.workflow_id, Some(&loaded.run_id)) {
+                    return vec![];
+                }
                 // Preserve input/output/failure extracted from history
                 if let Some(ref existing) = self.selected_workflow {
                     if detail.input.is_none() {
@@ -673,7 +682,14 @@ impl App {
                 self.selected_workflow = Some(*detail);
                 vec![]
             }
-            Action::HistoryLoaded(events) => {
+            Action::HistoryLoaded {
+                workflow_id,
+                run_id,
+                events,
+            } => {
+                if !self.is_open(&workflow_id, run_id.as_deref()) {
+                    return vec![];
+                }
                 // Extract input/output/failure from history events
                 if let Some(ref mut detail) = self.selected_workflow {
                     for event in &events {
@@ -736,6 +752,9 @@ impl App {
                 vec![]
             }
             Action::ScheduleDetailLoaded(schedule) => {
+                if !self.is_open(&schedule.schedule_id, None) {
+                    return vec![];
+                }
                 self.selected_schedule = Some(*schedule);
                 vec![]
             }
@@ -774,6 +793,10 @@ impl App {
                 vec![]
             }
             Action::ActivityExecutionDetailLoaded(detail) => {
+                let loaded = &detail.summary;
+                if !self.is_open(&loaded.activity_id, Some(&loaded.run_id)) {
+                    return vec![];
+                }
                 self.activity_execution_detail = LoadState::Loaded(*detail);
                 self.load_activity_tab_data()
             }
@@ -812,6 +835,8 @@ impl App {
             Action::Error(msg) => {
                 self.last_error = Some((msg.clone(), Instant::now()));
                 self.error_count += 1;
+                // Whichever request failed, let the next page be asked for again
+                self.loading_more = false;
                 self.apply_backoff();
                 if self.connection_status == ConnectionStatus::Connected {
                     self.connection_status = ConnectionStatus::Error(msg);
@@ -834,10 +859,9 @@ impl App {
             View::Collection(KindId::WorkflowExecution) => {
                 if let Some(workflows) = self.workflows.data() {
                     if let Some(idx) = self.workflow_table_state.selected() {
-                        if let Some(wf) = workflows.get(idx) {
+                        if let Some(wf) = workflows.get(idx).cloned() {
                             self.view = View::Detail(KindId::WorkflowExecution);
-                            // Otherwise the previous workflow's payloads carry over
-                            self.selected_workflow = None;
+                            self.open(&wf.workflow_id, Some(&wf.run_id));
                             self.workflow_detail_tab = 0;
                             self.workflow_history = LoadState::Loading;
                             self.task_queue_detail = LoadState::NotLoaded;
@@ -860,8 +884,9 @@ impl App {
             View::Collection(KindId::Schedule) => {
                 if let Some(schedules) = self.schedules.data() {
                     if let Some(idx) = self.schedule_table_state.selected() {
-                        if let Some(sch) = schedules.get(idx) {
+                        if let Some(sch) = schedules.get(idx).cloned() {
                             self.view = View::Detail(KindId::Schedule);
+                            self.open(&sch.schedule_id, None);
                             self.detail_scroll = 0;
                             return vec![Effect::LoadScheduleDetail(sch.schedule_id.clone())];
                         }
@@ -872,8 +897,9 @@ impl App {
             View::Collection(KindId::ActivityExecution) => {
                 if let Some(activities) = self.activity_executions.data() {
                     if let Some(idx) = self.activity_execution_table_state.selected() {
-                        if let Some(activity) = activities.get(idx) {
+                        if let Some(activity) = activities.get(idx).cloned() {
                             self.view = View::Detail(KindId::ActivityExecution);
+                            self.open(&activity.activity_id, Some(&activity.run_id));
                             self.activity_detail_tab = 0;
                             self.activity_execution_detail = LoadState::Loading;
                             self.activity_execution_task_queue = LoadState::NotLoaded;
@@ -890,6 +916,31 @@ impl App {
             }
             _ => vec![],
         }
+    }
+
+    /// Start showing a resource, dropping what was loaded for the previous one.
+    fn open(&mut self, id: &str, run_id: Option<&str>) {
+        self.opened = Some((id.to_string(), run_id.map(str::to_string)));
+        self.selected_workflow = None;
+        self.selected_schedule = None;
+    }
+
+    /// Whether the detail view is showing this resource. A run that isn't known on
+    /// either side matches, since links may leave it out.
+    fn is_open(&self, id: &str, run_id: Option<&str>) -> bool {
+        self.is_detail_view()
+            && self.opened.as_ref().is_some_and(|(open_id, open_run)| {
+                open_id == id
+                    && match (open_run.as_deref(), run_id) {
+                        (Some(open), Some(loaded)) => open == loaded,
+                        _ => true,
+                    }
+            })
+    }
+
+    /// Page size for refreshing the workflow list.
+    pub fn workflow_refresh_size(&self) -> i32 {
+        refresh_size(self.page_size, &self.workflows)
     }
 
     fn handle_back(&mut self) -> Vec<Effect> {
@@ -1096,7 +1147,7 @@ impl App {
                 Effect::LoadActivityExecutions {
                     namespace: self.namespace.clone(),
                     query: self.search_query_for_kind(KindId::ActivityExecution),
-                    page_size: self.activity_page_size,
+                    page_size: refresh_size(self.activity_page_size, &self.activity_executions),
                     next_page_token: vec![],
                 },
                 Effect::CountActivityExecutions {
@@ -1132,7 +1183,7 @@ impl App {
         }
     }
 
-    fn selected_schedule_summary(&self) -> Option<&Schedule> {
+    pub fn selected_schedule_summary(&self) -> Option<&Schedule> {
         match self.view {
             View::Collection(KindId::Schedule) => {
                 let schedules = self.schedules.data()?;
@@ -1224,16 +1275,21 @@ impl App {
     }
 
     fn navigate_bottom(&mut self) {
+        // Not `select_last`, which leaves the index out of range until the next draw
+        fn select_last<T>(state: &mut TableState, rows: Option<&Vec<T>>) {
+            state.select(rows.and_then(|rows| rows.len().checked_sub(1)));
+        }
         match self.view {
             View::Collection(KindId::WorkflowExecution) => {
-                self.workflow_table_state.select_last();
+                select_last(&mut self.workflow_table_state, self.workflows.data());
             }
             View::Collection(KindId::Schedule) => {
-                self.schedule_table_state.select_last();
+                select_last(&mut self.schedule_table_state, self.schedules.data());
             }
-            View::Collection(KindId::ActivityExecution) => {
-                self.activity_execution_table_state.select_last();
-            }
+            View::Collection(KindId::ActivityExecution) => select_last(
+                &mut self.activity_execution_table_state,
+                self.activity_executions.data(),
+            ),
             _ => {}
         }
     }
@@ -1401,6 +1457,7 @@ impl App {
                 } => {
                     self.active_tab = ViewType::Workflows;
                     self.view = View::Detail(KindId::WorkflowExecution);
+                    self.open(workflow_id, run_id.as_deref());
                     self.workflow_detail_tab =
                         tab.as_deref().map(workflow_tab_from_param).unwrap_or(0);
                     self.detail_scroll = 0;
@@ -1414,6 +1471,7 @@ impl App {
                 WorkflowsRoute::Activities { workflow_id, .. } => {
                     self.active_tab = ViewType::Workflows;
                     self.view = View::Detail(KindId::WorkflowExecution);
+                    self.open(workflow_id, None);
                     self.workflow_detail_tab = 3;
                     self.detail_scroll = 0;
                     self.workflow_history = LoadState::Loading;
@@ -1434,6 +1492,7 @@ impl App {
                 SchedulesRoute::Detail { schedule_id } => {
                     self.active_tab = ViewType::Schedules;
                     self.view = View::Detail(KindId::Schedule);
+                    self.open(schedule_id, None);
                     self.detail_scroll = 0;
                     vec![Effect::LoadScheduleDetail(schedule_id.clone())]
                 }
@@ -1478,6 +1537,7 @@ impl App {
                     } => {
                         self.active_tab = ViewType::Activities;
                         self.view = View::Detail(KindId::ActivityExecution);
+                        self.open(activity_id, run_id.as_deref());
                         self.activity_detail_tab =
                             tab.as_deref().map(activity_tab_from_param).unwrap_or(0);
                         self.detail_scroll = 0;
@@ -1645,6 +1705,14 @@ impl App {
         // Keep one row of context across the jump
         self.viewport_height.get().saturating_sub(1).max(1) as usize
     }
+}
+
+/// A refresh replaces the list, so ask for at least a page, and for everything
+/// already loaded.
+fn refresh_size<T>(page_size: i32, loaded: &LoadState<Vec<T>>) -> i32 {
+    const SERVER_MAX: usize = 1000;
+    let loaded = loaded.data().map_or(0, Vec::len);
+    page_size.max(loaded.min(SERVER_MAX) as i32)
 }
 
 fn workflow_tab_from_param(tab: &str) -> usize {

@@ -1,0 +1,29 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                                                       ● default
+
+ Workflows › checkout-4402   ✗ Failed                                                           CheckoutOrder
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Summary   Input/Output   History   Pending   Task queue                                                    │
+│                                                                                                            │
+│    1  ● Workflow Execution Started                                                      11:56:00      +0ms ┃
+│       │ input  {                                                                                           ┃
+│       │          "express": true,                                                                          ┃
+│       │          "order": 4402                                                                             ┃
+│       │        }                                                                                           ┃
+│       │                                                                                                    ┃
+│    2  ● Workflow Task Scheduled                                                         11:56:00    +210ms ┃
+│    5  ● Activity Task Scheduled                                                         11:56:01    +840ms ┃
+│       │ activity_type  ChargeCard                                                                          ┃
+│       │                                                                                                    ┃
+│    9  ● Activity Task Failed                                                            11:56:01     +1.6s ┃
+│       │ failure  {                                                                                         ┃
+│       │            "message": "card declined"                                                              ┃
+│       │          }                                                                                         ┃
+│       │                                                                                                    ┃
+│   11  ● Workflow Execution Failed                                                       11:56:02     +2.1s ┃
+│       │ failure  {                                                                                         │
+│       │            "message": "card declined",                                                             │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Esc back   h/l tabs   j/k scroll   c cancel   t terminate                                             ? help

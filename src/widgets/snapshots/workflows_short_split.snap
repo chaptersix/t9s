@@ -1,0 +1,10 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                         ● default
+ Workflows                                                               1 of 7
+   Status        Workflow ID             Type              Started    Duration
+ ▌ ● Running     checkout-4403           CheckoutOrder     1m ago     1m 0s    ┃
+   ✗ Failed      checkout-4402           CheckoutOrder     4m ago     2.4s     ┃
+   ✓ Completed   checkout-4401           CheckoutOrder     9m ago     2.4s
+   ◷ Timed out   refund-1009             RefundPayment     1h ago     2.4s

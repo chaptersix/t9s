@@ -48,7 +48,11 @@ pub enum Action {
     WorkflowsLoaded(Vec<WorkflowSummary>, Vec<u8>),
     MoreWorkflowsLoaded(Vec<WorkflowSummary>, Vec<u8>),
     WorkflowDetailLoaded(Box<WorkflowDetail>),
-    HistoryLoaded(Vec<HistoryEvent>),
+    HistoryLoaded {
+        workflow_id: String,
+        run_id: Option<String>,
+        events: Vec<HistoryEvent>,
+    },
     NamespacesLoaded(Vec<Namespace>),
     SchedulesLoaded(Vec<Schedule>),
     ScheduleDetailLoaded(Box<Schedule>),

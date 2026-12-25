@@ -1,0 +1,31 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                                                       ● default
+
+ Activities › thumbnail-1   ● Running                                                         RenderThumbnail
+╭──────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────╮
+│ Summary   Input/Output   Task queue                          ││ Input                                      │
+│                                                              ││                                            │
+│ Activity ID         thumbnail-1                              ││ {                                          │
+│ Run ID              0198c0de-178c-77b8-9c70-512885e7dcf3     ││   "image": "hero.png"                      │
+│ Type                RenderThumbnail                          ││ }                                          │
+│ Task queue          media                                    ││                                            │
+│                                                              ││                                            │
+│ Status              ● Running                                ││                                            │
+│ Attempt             2                                        ││                                            │
+│ Retry state         InProgress                               ││                                            │
+│ Last failure        bucket unavailable                       │╰────────────────────────────────────────────╯
+│                                                              │╭────────────────────────────────────────────╮
+│ Scheduled           2026-01-15 11:55:00  5m ago              ││ Output                                     │
+│ Last started        2026-01-15 11:59:30  30s ago             ││                                            │
+│ Last heartbeat      –                                        ││ None                                       │
+│ Closed              –                                        ││                                            │
+│                                                              ││                                            │
+│ Timeouts                                                     ││                                            │
+│ Schedule to close   –                                        ││                                            │
+│ Start to close      10m 0s                                   ││                                            │
+│ Heartbeat           –                                        ││                                            │
+│                                                              ││                                            │
+╰──────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────╯
+ Esc back   h/l tabs   j/k scroll   c cancel   t terminate   d delete                                  ? help

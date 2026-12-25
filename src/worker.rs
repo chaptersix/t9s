@@ -215,7 +215,11 @@ impl CliWorker {
                     .get_history(&namespace, &workflow_id, run_id.as_deref())
                     .await
                 {
-                    Ok(events) => Action::HistoryLoaded(events),
+                    Ok(events) => Action::HistoryLoaded {
+                        workflow_id,
+                        run_id,
+                        events,
+                    },
                     Err(e) => Action::Error(format!("failed to load history: {}", e)),
                 }
             }
