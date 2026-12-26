@@ -53,9 +53,8 @@ impl DevServer {
     }
 
     fn start() -> Self {
-        let cli = std::env::var("TEMPORAL_CLI").unwrap_or_else(|_| "temporal".to_string());
         let port = free_port();
-        let process = Command::new(&cli)
+        let process = cli()
             .args(["server", "start-dev", "--headless", "--log-level", "error"])
             .args(["--port", &port.to_string()])
             .args(["--http-port", &free_port().to_string()])
@@ -63,13 +62,13 @@ impl DevServer {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-            .unwrap_or_else(|err| panic!("can't run the Temporal CLI ({cli}): {err}"));
+            .unwrap_or_else(|err| panic!("can't run the Temporal CLI: {err}"));
         let mut server = Self {
             process,
             address: format!("127.0.0.1:{port}"),
         };
         let deadline = Instant::now() + START_TIMEOUT;
-        while !server.is_healthy(&cli) {
+        while !server.is_healthy() {
             assert!(
                 server.process.try_wait().unwrap().is_none(),
                 "the dev server exited while starting"
@@ -81,8 +80,8 @@ impl DevServer {
     }
 
     /// Whether the `default` namespace is ready, the last thing to come up.
-    fn is_healthy(&self, cli: &str) -> bool {
-        Command::new(cli)
+    fn is_healthy(&self) -> bool {
+        cli()
             .args(["workflow", "list", "--address", &self.address])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -208,8 +207,7 @@ impl DevServer {
 
     /// Create a schedule that won't fire by itself during a test.
     pub fn create_schedule(&self, id: &str) {
-        let cli = std::env::var("TEMPORAL_CLI").unwrap_or_else(|_| "temporal".to_string());
-        let output = Command::new(cli)
+        let output = cli()
             .args(["schedule", "create", "--address", &self.address])
             .args(["--schedule-id", id, "--workflow-id", id])
             .args(["--type", "TestWorkflow", "--task-queue", id])
@@ -218,6 +216,19 @@ impl DevServer {
             .unwrap();
         assert!(output.status.success(), "{output:?}");
     }
+}
+
+/// The Temporal CLI, without the user's own connection settings.
+fn cli() -> Command {
+    let path = std::env::var("TEMPORAL_CLI").unwrap_or_else(|_| "temporal".to_string());
+    let mut command = Command::new(path);
+    command.args(["--disable-config-file", "--disable-config-env"]);
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("TEMPORAL_") {
+            command.env_remove(name);
+        }
+    }
+    command
 }
 
 /// An ID no other test uses.

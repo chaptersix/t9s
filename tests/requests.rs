@@ -12,7 +12,7 @@ use serde_json::json;
 
 use common::Harness;
 use t9s::action::Action;
-use t9s::app::{ConnectionStatus, Overlay, View};
+use t9s::app::{ConnectionStatus, LoadState, Overlay, View};
 use t9s::client::{ClientError, ClientResult, TemporalClient};
 use t9s::domain::*;
 use t9s::kinds::KindId;
@@ -523,6 +523,35 @@ async fn a_late_answer_after_leaving_does_not_leak_into_the_next_workflow() {
     t9s.press(KeyCode::Char('j')).await;
     t9s.press(KeyCode::Enter).await;
     assert!(!t9s.screen().contains("input-of-wf-0"));
+}
+
+#[tokio::test]
+async fn late_history_is_not_shown_for_another_workflow() {
+    let (mut t9s, _fake) = start(2).await;
+    t9s.press_only(KeyCode::Enter);
+    t9s.press_only(KeyCode::Esc);
+    t9s.press_only(KeyCode::Char('j'));
+    t9s.press_only(KeyCode::Enter);
+    t9s.receive_one().await; // Details of the first
+    t9s.receive_one().await; // History of the first
+    assert!(matches!(t9s.app.workflow_history, LoadState::Loading));
+    t9s.settle().await;
+    assert!(t9s.screen().contains("input-of-wf-1"));
+}
+
+#[tokio::test]
+async fn deep_links_work_without_a_run() {
+    for suffix in ["", "?run_id="] {
+        let (mut t9s, _fake) = start(2).await;
+        t9s.command(&format!(
+            "open temporal://tui/namespaces/default/workflows/wf-1{suffix}"
+        ))
+        .await;
+        let screen = t9s.screen();
+        for expected in ["run-of-wf-1", "input-of-wf-1"] {
+            assert!(screen.contains(expected), "{suffix}: {screen}");
+        }
+    }
 }
 
 #[tokio::test]

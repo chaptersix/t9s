@@ -695,6 +695,7 @@ impl App {
                 run_id,
                 events,
             } => {
+                let run_id = run_id.filter(|run_id| !run_id.is_empty());
                 if !self.is_open(&workflow_id, run_id.as_deref()) {
                     return vec![];
                 }
@@ -936,6 +937,8 @@ impl App {
 
     /// Start showing a resource, dropping what was loaded for the previous one.
     fn open(&mut self, id: &str, run_id: Option<&str>) {
+        // The server takes an empty run ID as none
+        let run_id = run_id.filter(|run_id| !run_id.is_empty());
         self.opened = Some((id.to_string(), run_id.map(str::to_string)));
         self.selected_workflow = None;
         self.selected_schedule = None;

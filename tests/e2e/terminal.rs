@@ -33,7 +33,11 @@ impl Terminal {
         let pair = native_pty_system().openpty(size(100, 30)).unwrap();
         let mut command = CommandBuilder::new(env!("CARGO_BIN_EXE_t9s"));
         command.args(["--address", &server.address]);
+        command.args(["--namespace", "default"]);
         command.args(args);
+        for name in ["TEMPORAL_API_KEY", "TEMPORAL_TLS_CERT", "TEMPORAL_TLS_KEY"] {
+            command.env_remove(name);
+        }
         command.env("TERM", "xterm-256color");
         // Empty means unset
         command.env("T9S_THEME", "");
