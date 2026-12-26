@@ -83,9 +83,13 @@ impl Harness {
         self.press(KeyCode::Enter).await;
     }
 
-    pub async fn update(&mut self, action: Action) {
+    pub fn update_only(&mut self, action: Action) {
         let effects = self.app.update(action);
         self.dispatch(effects);
+    }
+
+    pub async fn update(&mut self, action: Action) {
+        self.update_only(action);
         self.settle().await;
     }
 

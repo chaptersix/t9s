@@ -649,7 +649,15 @@ impl App {
                 }
                 vec![]
             }
-            Action::MoreWorkflowsLoaded(workflows, next_page_token) => {
+            Action::MoreWorkflowsLoaded {
+                after,
+                workflows,
+                next_page_token,
+            } => {
+                // Asked for twice, or for a list that has been replaced since
+                if after != self.next_page_token {
+                    return vec![];
+                }
                 if let LoadState::Loaded(ref mut existing) = self.workflows {
                     existing.extend(workflows);
                 }
@@ -782,7 +790,15 @@ impl App {
                 }
                 vec![]
             }
-            Action::MoreActivityExecutionsLoaded(activities, next_page_token) => {
+            Action::MoreActivityExecutionsLoaded {
+                after,
+                activities,
+                next_page_token,
+            } => {
+                // Asked for twice, or for a list that has been replaced since
+                if after != self.activity_next_page_token {
+                    return vec![];
+                }
                 if let LoadState::Loaded(ref mut existing) = self.activity_executions {
                     existing.extend(activities);
                 }

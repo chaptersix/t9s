@@ -574,6 +574,28 @@ async fn a_failed_page_can_be_retried() {
     assert_eq!(loaded(&t9s), PAGE * 2);
 }
 
+/// The list on screen can change, or the page be asked for twice, before it arrives.
+#[tokio::test]
+async fn a_page_is_added_only_to_the_list_it_continues() {
+    let (mut t9s, fake) = start(PAGE * 3).await;
+    // An unrelated failure while a page is on its way
+    t9s.press_only(KeyCode::Char('G'));
+    t9s.update_only(Action::Error("unrelated".to_string()));
+    t9s.press_only(KeyCode::Char('j'));
+    t9s.settle().await;
+    assert_eq!(fake.take_calls().len(), 2, "both requests were sent");
+    let ids: Vec<_> = t9s.app.workflows.data().unwrap().iter().collect();
+    let unique: std::collections::HashSet<_> = ids.iter().map(|wf| &wf.workflow_id).collect();
+    assert_eq!((ids.len(), unique.len()), (PAGE * 2, PAGE * 2));
+
+    // Another list, loaded while a page of the previous one is on its way
+    t9s.press_only(KeyCode::Char('G'));
+    let other = Action::WorkflowsLoaded(vec![workflow("other")], vec![]);
+    t9s.update_only(other);
+    t9s.settle().await;
+    assert_eq!(loaded(&t9s), 1);
+}
+
 #[tokio::test]
 async fn refreshing_keeps_the_pages_already_loaded() {
     let (mut t9s, _fake) = start(PAGE * 3).await;
