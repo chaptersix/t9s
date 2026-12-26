@@ -1,0 +1,29 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                                                       ● default
+
+ Workflows › checkout-4402   ✗ Failed                                                           CheckoutOrder
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Summary   Input/Output   History   Pending   Task queue                                                    │
+│                                                                                                            │
+│ ● ChargeCard   started   attempt 3   ID 7                                                                  │
+│   gateway timeout                                                                                          │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Esc back   h/l tabs   j/k scroll   c cancel   t terminate                                             ? help

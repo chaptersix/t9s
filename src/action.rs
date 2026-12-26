@@ -46,16 +46,29 @@ pub enum Action {
 
     // Data responses
     WorkflowsLoaded(Vec<WorkflowSummary>, Vec<u8>),
-    MoreWorkflowsLoaded(Vec<WorkflowSummary>, Vec<u8>),
+    /// `after` is the token the page was requested with.
+    MoreWorkflowsLoaded {
+        after: Vec<u8>,
+        workflows: Vec<WorkflowSummary>,
+        next_page_token: Vec<u8>,
+    },
     WorkflowDetailLoaded(Box<WorkflowDetail>),
-    HistoryLoaded(Vec<HistoryEvent>),
+    HistoryLoaded {
+        workflow_id: String,
+        run_id: Option<String>,
+        events: Vec<HistoryEvent>,
+    },
     NamespacesLoaded(Vec<Namespace>),
     SchedulesLoaded(Vec<Schedule>),
     ScheduleDetailLoaded(Box<Schedule>),
     WorkflowCountLoaded(u64),
     TaskQueueDetailLoaded(Box<TaskQueueInfo>),
     ActivityExecutionsLoaded(Vec<ActivityExecutionSummary>, Vec<u8>),
-    MoreActivityExecutionsLoaded(Vec<ActivityExecutionSummary>, Vec<u8>),
+    MoreActivityExecutionsLoaded {
+        after: Vec<u8>,
+        activities: Vec<ActivityExecutionSummary>,
+        next_page_token: Vec<u8>,
+    },
     ActivityExecutionDetailLoaded(Box<ActivityExecutionDetail>),
     ActivityExecutionCountLoaded(u64),
     ActivitiesSupported(bool),

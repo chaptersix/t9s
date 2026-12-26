@@ -184,10 +184,19 @@ impl CliWorker {
             } => {
                 match self
                     .client
-                    .list_workflows(&namespace, query.as_deref(), page_size, next_page_token)
+                    .list_workflows(
+                        &namespace,
+                        query.as_deref(),
+                        page_size,
+                        next_page_token.clone(),
+                    )
                     .await
                 {
-                    Ok((workflows, token)) => Action::MoreWorkflowsLoaded(workflows, token),
+                    Ok((workflows, token)) => Action::MoreWorkflowsLoaded {
+                        after: next_page_token,
+                        workflows,
+                        next_page_token: token,
+                    },
                     Err(e) => Action::Error(format!("failed to load workflows: {}", e)),
                 }
             }
@@ -215,7 +224,11 @@ impl CliWorker {
                     .get_history(&namespace, &workflow_id, run_id.as_deref())
                     .await
                 {
-                    Ok(events) => Action::HistoryLoaded(events),
+                    Ok(events) => Action::HistoryLoaded {
+                        workflow_id,
+                        run_id,
+                        events,
+                    },
                     Err(e) => Action::Error(format!("failed to load history: {}", e)),
                 }
             }
@@ -362,13 +375,15 @@ impl CliWorker {
                         &namespace,
                         query.as_deref(),
                         page_size,
-                        next_page_token,
+                        next_page_token.clone(),
                     )
                     .await
                 {
-                    Ok((activities, token)) => {
-                        Action::MoreActivityExecutionsLoaded(activities, token)
-                    }
+                    Ok((activities, token)) => Action::MoreActivityExecutionsLoaded {
+                        after: next_page_token,
+                        activities,
+                        next_page_token: token,
+                    },
                     Err(e) => Action::Error(format!("failed to load more activities: {}", e)),
                 }
             }

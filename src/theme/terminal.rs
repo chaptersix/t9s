@@ -89,6 +89,7 @@ impl Drop for TimedReads {
 }
 
 /// Whether the DA1 reply, `ESC [ ? ... c`, has arrived.
+#[cfg(any(unix, test))]
 fn is_complete(reply: &[u8]) -> bool {
     reply
         .windows(3)
@@ -102,6 +103,7 @@ fn is_complete(reply: &[u8]) -> bool {
         })
 }
 
+#[cfg(any(unix, test))]
 fn parse(reply: &[u8]) -> Option<Palette> {
     let reply = String::from_utf8_lossy(reply);
     let mut background = None;
@@ -134,6 +136,7 @@ fn parse(reply: &[u8]) -> Option<Palette> {
 }
 
 /// `rgb:RRRR/GGGG/BBBB`, with one to four hex digits per channel.
+#[cfg(any(unix, test))]
 fn parse_rgb(value: &str) -> Option<Color> {
     let (_, channels) = value.split_once(':')?;
     let mut channels = channels.split('/').map(|digits| {
@@ -180,5 +183,18 @@ mod tests {
         assert!(!is_complete(b"\x1b]11;rgb:cc/cc/cc\x07"));
         assert!(!is_complete(b"\x1b[?62;2"));
         assert!(is_complete(b"\x1b]11;rgb:1/2/3\x07\x1b[?62;22c"));
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn garbage_never_panics(
+            bytes: Vec<u8>,
+            osc in "(10|11|4;[0-9]{0,30});(rgba?)?:?[0-9a-fé/]*",
+        ) {
+            let mut reply = format!("\x1b]{osc}\x07").into_bytes();
+            reply.extend(bytes);
+            let _ = is_complete(&reply);
+            let _ = parse(&reply);
+        }
     }
 }

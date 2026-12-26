@@ -1,0 +1,29 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                                                       ● default
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Workflows                                                                                           1 of 7 │
+│           ╭────────────────────────────────────────────────────────────────────────────────────╮           │
+│   Status  │ Keyboard shortcuts                                                     Close  Esc  │ Duration  │
+│ ▌ ● Runnin│                                                                                    │ 1m 0s     │
+│   ✗ Failed│ Move                                      Workflows                                │ 2.4s      │
+│   ✓ Comple│ j k  ↓ ↑        Down, up                  c               Cancel workflow          │ 2.4s      │
+│   ◷ Timed │ gg  G           Top, bottom               t               Terminate workflow       │ 2.4s      │
+│   ⊗ Termin│ ^D  ^U          Page down, up             :signal <name>  Signal workflow          │ 2.4s      │
+│   ⊘ Cancel│ ↵               Open                      /               Filter                   │ 2.4s      │
+│   ↻ Contin│                                                                                    │ 2.4s      │
+│           │ Go to                                     General                                  │           │
+│           │ 1               Workflows                 :               Command palette          │           │
+│           │ 2               Schedules                 ^R              Refresh                  │           │
+│           │ 3               Activities, if supported  q               Quit                     │           │
+│           │ :ns             Switch namespace                                                   │           │
+│           │ :open <uri>     Open a deep link                                                   │           │
+│           ╰────────────────────────────────────────────────────────────────────────────────────╯           │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↵ open   / filter   : commands   c cancel   t terminate   q quit                                      ? help

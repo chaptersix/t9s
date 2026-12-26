@@ -79,7 +79,8 @@ t9s --theme ./my-theme                # a Ghostty theme file
 t9s --theme temporal                  # Temporal's brand colours
 ```
 
-If the terminal doesn't report its colours, t9s uses `temporal`.
+If the terminal doesn't report its colours, t9s uses `temporal`. It doesn't ask on Windows, so
+that's the default there.
 
 ## Splits
 
@@ -145,6 +146,24 @@ drop borders and key hints to leave room for data.
 |-----|--------|
 | `h` / `l` | Switch tabs |
 | `Tab` / `Shift+Tab` | Switch tabs |
+
+## Tests
+
+```bash
+cargo test                                      # everything that needs no server
+cargo test --test e2e -- --ignored              # against a Temporal dev server the tests start
+INSTA_UPDATE=always cargo test snapshots        # accept an intended UI change, then review the diff
+```
+
+| Where | What it covers |
+|-------|----------------|
+| `src/widgets/snapshots.rs` | The main screens as text, colour roles, and the colours derived from each bundled theme |
+| `tests/requests.rs` | Which requests keys lead to, late answers, paging and errors, against a fake server |
+| `tests/e2e/server.rs` | Listing, opening, signalling, cancelling, terminating, on a real server |
+| `tests/e2e/terminal.rs` | The binary in a terminal: theme detection, resizing, restoring the screen on exit |
+| `proptest!` blocks | Random keys, pane sizes, deep links, theme files and terminal replies |
+
+The end-to-end tests need the [Temporal CLI](https://docs.temporal.io/cli) on `PATH`, or its path in `TEMPORAL_CLI`.
 
 ## Architecture
 

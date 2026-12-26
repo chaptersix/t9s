@@ -1,0 +1,26 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                                                       ● default
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Workflows                                                                                           1 of 7 │
+│                      ╭──────────────────────────────────────────────────────────────╮                      │
+│   Status        Workf│ : Run a command…                                             │ Started    Duration  │
+│ ▌ ● Running     check│──────────────────────────────────────────────────────────────│ 1m ago     1m 0s     │
+│   ✗ Failed      check│ Workflows                                                :wf │ 4m ago     2.4s      │
+│   ✓ Completed   check│ Schedules                                               :sch │ 9m ago     2.4s      │
+│   ◷ Timed out   refun│ Activities                                              :act │ 1h ago     2.4s      │
+│   ⊗ Terminated  payme│ Switch namespace                                         :ns │ 5h ago     2.4s      │
+│   ⊘ Canceled    sched│ Change theme                                             :th │ 2d ago     2.4s      │
+│   ↻ Continued   subsc│ Signal workflow…                                        :sig │ 13d ago    2.4s      │
+│                      │ Open deep link…                                        :goto │                      │
+│                      │ Quit t9s                                                  :q │                      │
+│                      │ Keyboard shortcuts                                        :h │                      │
+│                      │──────────────────────────────────────────────────────────────│                      │
+│                      │                       Select  ↑↓    Complete  Tab    Run  ↵  │                      │
+│                      ╰──────────────────────────────────────────────────────────────╯                      │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

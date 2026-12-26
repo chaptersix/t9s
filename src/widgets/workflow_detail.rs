@@ -1,10 +1,10 @@
-use chrono::Utc;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::Frame;
 
 use crate::app::{App, LoadState};
+use crate::clock;
 use crate::domain::{FailureInfo, HistoryEvent, WorkflowDetail};
 use crate::kinds::{detail_tabs_for_kind, workflow_status, KindId};
 use crate::theme;
@@ -60,7 +60,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
 
 fn summary(detail: &WorkflowDetail, width: u16) -> Vec<Line<'static>> {
     let wf = &detail.summary;
-    let elapsed = wf.close_time.unwrap_or_else(Utc::now) - wf.start_time;
+    let elapsed = wf.close_time.unwrap_or_else(clock::now) - wf.start_time;
 
     let mut lines = ui::field("Workflow ID", &wf.workflow_id, width);
     lines.extend(ui::field("Run ID", &wf.run_id, width));
@@ -157,7 +157,7 @@ fn history(events: &[HistoryEvent], width: u16) -> Vec<Line<'static>> {
         has_details = event.details.as_object().is_some_and(|d| !d.is_empty());
         let mut right = format!("+{}", ui::duration(event.timestamp - start));
         if show_clock {
-            let clock = event.timestamp.with_timezone(&chrono::Local);
+            let clock = clock::local(event.timestamp);
             right = format!("{}  {right:>8}", clock.format("%H:%M:%S"));
         }
         if width < 44 {

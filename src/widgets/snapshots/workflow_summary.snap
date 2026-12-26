@@ -1,0 +1,29 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                                                       ● default
+
+ Workflows › checkout-4402   ✗ Failed                                                           CheckoutOrder
+╭──────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────╮
+│ Summary   Input/Output   History   Pending   Task queue      ││ Input                                      │
+│                                                              ││                                            │
+│ Workflow ID         checkout-4402                            ││ {                                          │
+│ Run ID              0198c0de-7f3a-7bd7-a50d-a31f4326490f     ││   "express": true,                         │
+│ Type                CheckoutOrder                            ││   "order": 4402                            │
+│ Task queue          checkout                                 ││ }                                          │
+│                                                              ││                                            │
+│ Status              ✗ Failed                                 ││                                            │
+│ Started             2026-01-15 11:56:00  4m ago              ││                                            │
+│ Closed              2026-01-15 11:56:02  3m ago              │╰────────────────────────────────────────────╯
+│ Duration            2.4s                                     │╭────────────────────────────────────────────╮
+│                                                              ││ ✗ Failure                                  │
+│ History events      5                                        ││                                            │
+│ Pending activities  1                                        ││ card declined                              │
+│                                                              ││ GoSDK                                      │
+│                                                              ││                                            │
+│                                                              ││                                            │
+│                                                              ││                                            │
+│                                                              ││                                            │
+│                                                              ││                                            │
+╰──────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────╯
+ Esc back   h/l tabs   j/k scroll   c cancel   t terminate                                             ? help

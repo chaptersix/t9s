@@ -1,0 +1,15 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                                                       ● default
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Activities                                                                                          1 of 2 │
+│                                                                                                            │
+│   Status        Activity ID                   Type                    Task queue      Scheduled  Closed    │
+│ ▌ ● Running     thumbnail-1                   RenderThumbnail         media           5m ago     –         │
+│   ✗ Failed      thumbnail-2                   RenderThumbnail         media           5m ago     –         │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↵ open   / filter   : commands   c cancel   t terminate   d delete   q quit                           ? help

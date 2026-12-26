@@ -1,0 +1,21 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                                                       ● default
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Workflows                                                                                           1 of 7 │
+│                      ╭──────────────────────────────────────────────────────────────╮                      │
+│   Status        Workf│ Terminate workflow?                                          │ Started    Duration  │
+│ ▌ ● Running     check│                                                              │ 1m ago     1m 0s     │
+│   ✗ Failed      check│ checkout-4403                                                │ 4m ago     2.4s      │
+│   ✓ Completed   check│ Run 0198c0de-7f3a-7bd7-a50d-a31f4326490f                     │ 9m ago     2.4s      │
+│   ◷ Timed out   refun│ Stops immediately, without cleanup. This can't be undone.    │ 1h ago     2.4s      │
+│   ⊗ Terminated  payme│                                                              │ 5h ago     2.4s      │
+│   ⊘ Canceled    sched│                          Keep  Esc     Terminate workflow ↵  │ 2d ago     2.4s      │
+│   ↻ Continued   subsc╰──────────────────────────────────────────────────────────────╯ 13d ago    2.4s      │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↵ open   / filter   : commands   c cancel   t terminate   q quit                                      ? help

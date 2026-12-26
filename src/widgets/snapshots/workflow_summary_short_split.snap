@@ -1,0 +1,15 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                                                                                               ● default
+ Workflows › checkout-4402   ✗ Failed                                                                                                   CheckoutOrder
+╭──────────────────────────────────────────────────────────╮╭───────────────────────────────────────────╮╭───────────────────────────────────────────╮
+│ Summary   Input/Output   History   Pending   Task queue  ││ Input                                     ││ ✗ Failure                                 │
+│                                                          ││                                           ││                                           │
+│ Workflow ID         checkout-4402                        ┃│ {                                         ││ card declined                             │
+│ Run ID              0198c0de-7f3a-7bd7-a50d-a31f4326490f ┃│   "express": true,                        ││ GoSDK                                     │
+│ Type                CheckoutOrder                        ││   "order": 4402                           ││                                           │
+│ Task queue          checkout                             ││ }                                         ││                                           │
+│                                                          ││                                           ││                                           │
+╰──────────────────────────────────────────────────────────╯╰───────────────────────────────────────────╯╰───────────────────────────────────────────╯
+ Esc back   h/l tabs   j/k scroll   c cancel   t terminate                                                                                     ? help

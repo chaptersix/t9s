@@ -1,0 +1,15 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules                          connecting   ◌ default
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Workflows                                                                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                              Loading workflows…                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ↵ open   / filter   : commands   c cancel   t terminate   q quit        ? help

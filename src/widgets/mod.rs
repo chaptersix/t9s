@@ -70,4 +70,6 @@ pub fn render(app: &mut App, frame: &mut Frame) {
 }
 
 #[cfg(test)]
+mod snapshots;
+#[cfg(test)]
 mod tests;

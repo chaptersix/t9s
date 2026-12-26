@@ -1,0 +1,21 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                                      retry every 6s   ● default
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Workflows                                                                                           1 of 7 │
+│                                                                                                            │
+│   Status        Workflow ID                   Type                    Task queue      Started    Duration  │
+│ ▌ ● Running     checkout-4403                 CheckoutOrder           checkout        1m ago     1m 0s     │
+│   ✗ Failed      checkout-4402                 CheckoutOrder           checkout        4m ago     2.4s      │
+│   ✓ Completed   checkout-4401                 CheckoutOrder           checkout        9m ago     2.4s      │
+│   ◷ Timed out   refund-1009                   RefundPayment           checkout        1h ago     2.4s      │
+│   ⊗ Terminated  payment-88211                 ProcessPayment          checkout        5h ago     2.4s      │
+│   ⊘ Canceled    sched-greeting-2026-01-13T1…  GreetingSample          checkout        2d ago     2.4s      │
+│   ↻ Continued   subscription-7                Subscription            checkout        13d ago    2.4s      │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                    ╭─────────────────────────────────────╮ │
+│                                                                    │ ✗ failed to load workflows: timeout │ │
+╰────────────────────────────────────────────────────────────────────╰─────────────────────────────────────╯─╯
+ ↵ open   / filter   : commands   c cancel   t terminate   q quit                                      ? help

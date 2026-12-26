@@ -1,0 +1,21 @@
+---
+source: src/widgets/snapshots.rs
+---
+ t9s   1 Workflows  2 Schedules  3 Activities                                                       ● default
+ Schedules › nightly-reconcile   ● Active                                                     ReconcileLedger
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Summary                                                                                                    │
+│                                                                                                            │
+│ Schedule ID         nightly-reconcile                                                                      │
+│ Workflow type       ReconcileLedger                                                                        │
+│ Status              ● Active                                                                               │
+│ Spec                0 3 * * *                                                                              │
+│                                                                                                            │
+│ Next run            2026-01-16 03:00:00  in 15h                                                            │
+│ Recent runs         3                                                                                      │
+│                                                                                                            │
+│ Notes               Owned by payments                                                                      │
+│                                                                                                            │
+│                                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Esc back   j/k scroll   p pause/unpause   T trigger   d delete   w workflows                          ? help
